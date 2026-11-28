@@ -253,7 +253,8 @@ export class OpenApi {
       this.tagsSet.add(currentMethod.tags[0]);
     }
 
-    if (endpoint.$.element.isWebsocket) {
+    // by the route, not by the method's `isWebsocket`: one method may be both a socket and an endpoint
+    if (method === "sockets") {
       this.sockets[path] = currentMethod;
       return;
     }

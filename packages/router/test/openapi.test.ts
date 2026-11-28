@@ -478,3 +478,21 @@ describe("router: сокеты в документе — раздел x-websocke
     expect(docs.toJSON()).not.toHaveProperty("x-websockets");
   });
 });
+
+describe("router: метод одновременно маршрут и сокет", () => {
+  it("операция маршрута остаётся в paths, сокета — в x-websockets", () => {
+    @Controller()
+    class Both {
+      @WebSocketPoint("/live")
+      @Get("/poll")
+      static async Feed() {}
+    }
+    const docs = new OpenApi({ title: "t", version: "1" });
+    new Router(Both, docs);
+    const json = docs.toJSON() as ReturnType<OpenApi["toJSON"]> & {
+      "x-websockets": Record<string, unknown>;
+    };
+    expect(Object.keys(json.paths)).toEqual(["/poll"]);
+    expect(Object.keys(json["x-websockets"])).toEqual(["/live"]);
+  });
+});
