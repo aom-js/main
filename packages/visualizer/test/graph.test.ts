@@ -183,6 +183,18 @@ describe("visualizer: поток событий", () => {
     expect(route.schemas.sort()).toEqual(["ItemDto", "TagDto"]);
     expect(graph.schemas.find((one) => one.id === "TagDto")!.usedBy).toContain("get /events");
   });
+
+  it("схема кадров сокета — ребро маршрута: операция читается из x-websockets", () => {
+    @Controller()
+    class Signals {
+      @WebSocketPoint("/signals")
+      @Responses({ status: 101, description: "кадры", schema: TagDto })
+      static async connect() {}
+    }
+
+    const graph = buildVisualGraph(Signals);
+    expect(graph.routes.find((one) => one.id === "sockets /signals")!.schemas).toEqual(["TagDto"]);
+  });
 });
 
 describe("visualizer: компонента", () => {

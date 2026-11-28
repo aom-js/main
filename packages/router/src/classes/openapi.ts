@@ -62,6 +62,9 @@ export class OpenApi {
 
   private paths: PathsObject = {};
 
+  // WebSocket points by path: OpenAPI has no method for them, so they live in the `x-websockets` extension
+  private sockets: Record<string, OperationObject> = {};
+
   private schemer = new Schemer(OpenApi.refPointerPrefix);
 
   private collector = new SchemasCollector(this.schemer);
@@ -78,6 +81,11 @@ export class OpenApi {
    * Turns one built `AomRoute` into an OpenAPI operation and stores it under
    * `paths[route.path][route.method]`. Called once per route by `Router`'s
    * constructor — application code normally doesn't call this directly.
+   *
+   * A WebSocket point (`\@WebSocketPoint`) is built the same way but stored under
+   * `x-websockets[route.path]`: its handshake is an HTTP request answered with `101`, so
+   * `\@Responses({ status: 101, schema })` describes the frames the server sends and
+   * `\@RequestBody({ schema })` the frames it receives.
    *
    * Walks the route's cursors in order and accumulates, across all of them:
    * - **tags** — the active `TagsRules` (switched by `\@ReplaceNextTags`/`\@MergeNextTags`/
@@ -245,6 +253,10 @@ export class OpenApi {
       this.tagsSet.add(currentMethod.tags[0]);
     }
 
+    if (endpoint.$.element.isWebsocket) {
+      this.sockets[path] = currentMethod;
+      return;
+    }
     // make sure the path exists
     if (!this.paths[path]) this.paths[path] = {} as HttpMethodOperations;
     // finally add the path and method to the overall list
@@ -346,6 +358,7 @@ export class OpenApi {
         components: { securitySchemes, schemas },
         tags: [...this.tagsSet].map((name) => ({ name })),
         paths: this.paths,
+        ...(Object.keys(this.sockets).length && { "x-websockets": this.sockets }),
       }),
     );
   }

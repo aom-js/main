@@ -227,15 +227,6 @@ export function buildVisualGraph(
   });
 
   const router = new Router(target, docs);
-  // `Router` only registers http routes in the document; add sockets ourselves,
-  // otherwise their schemas would never reach the shared component collector
-  router.sockets.forEach((route) => {
-    try {
-      docs.registerPath(route);
-    } catch (error) {
-      warnings.push(`websocket ${route.path}: ${(error as Error).message}`);
-    }
-  });
 
   const document: any = docs.toJSON();
   const components: Record<string, any> = document.components?.schemas ?? {};
@@ -246,6 +237,10 @@ export function buildVisualGraph(
     Object.entries(methods as Record<string, any>).forEach(([method, operation]) => {
       operations.set(`${method}:${path}`, operation);
     });
+  });
+  // WebSocket points live outside `paths`; the router's route has the method "sockets"
+  Object.entries(document["x-websockets"] ?? {}).forEach(([path, operation]) => {
+    operations.set(`sockets:${path}`, operation);
   });
 
   const controllers = new Map<string, VisualController>();

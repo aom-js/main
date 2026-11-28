@@ -23,11 +23,15 @@ import {
   Bridge,
   Controller,
   Get,
+  Marker,
   Middleware,
   Next,
   OpenApi,
   Router,
   This,
+  UseMarker,
+  WebSocketPoint,
+  type AomRoute,
   type HttpContextValues,
 } from "@aom-js/router";
 import { ComponentSchema, PropertySchema } from "@aom-js/schemer";
@@ -398,5 +402,47 @@ describe("BaseRootController.Index: копия маршрутов на запр�
     // роутер один на все запросы: сужение одного запроса не должно в нём остаться
     expect(router.routes.map((route) => route.path)).toContain("/narrow");
     expect(await listed(Root.Index)).toContain("/narrow");
+  });
+
+  it("карта включает сокеты: путь, идентификатор, метод sockets и маркеры", async () => {
+    class MarkedElement extends RouteElement {
+      marks?: string[];
+    }
+    @Controller()
+    class Root extends BaseRootController {
+      static readonly RoutesStructure = RoutesStructure;
+      static readonly RouteElement = MarkedElement;
+      readonly ident = "test";
+      markersToRoute(element: MarkedElement, markers: Record<string, unknown>) {
+        element.marks = Object.keys(markers);
+      }
+    }
+
+    @Controller()
+    class Live {
+      @Marker()
+      static Gate(route: AomRoute) {
+        route.markers.gate = true;
+      }
+
+      @WebSocketPoint("/live")
+      @UseMarker(Live.Gate)
+      static async Connect() {}
+    }
+
+    @Controller()
+    @Bridge("/", Root)
+    @Bridge("/", Live)
+    class App {}
+
+    const router = new Router(App, new OpenApi({ title: "t", version: "1" }));
+    const { routes } = (await router.routeOf(Root.Index).apply(context())) as RoutesStructure<MarkedElement>;
+
+    expect(routes.find((element) => element.path === "/live")).toEqual({
+      method: "sockets",
+      path: "/live",
+      operationId: "Live.Connect",
+      marks: ["gate"],
+    });
   });
 });

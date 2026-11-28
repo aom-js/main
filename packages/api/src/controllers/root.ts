@@ -103,7 +103,7 @@ export class BaseRootController {
   readonly docs: OpenApi;
 
   /**
-   * Routes `Index` lists for the current request: a copy of the router's routes made by
+   * Routes `Index` lists for the current request: a copy of the router's routes and sockets made by
    * `InitRoutes`. A step before `Index` may narrow it (e.g. by the caller's access) without
    * touching the router, which every request shares.
    */
@@ -133,12 +133,12 @@ export class BaseRootController {
   constructor(..._args: any) {}
 
   /**
-   * `\@OnInstance` hook: copies the router's routes into `routes`. The instance lives in one
+   * `\@OnInstance` hook: copies the router's routes and sockets (`method: "sockets"`) into `routes`. The instance lives in one
    * request's state, so every request gets its own copy.
    */
   @OnInstance()
   static async InitRoutes(@This() self: BaseRootController, @Route() { router }: AomRoute) {
-    self.routes = [...router.routes];
+    self.routes = [...router.routes, ...router.sockets];
   }
 
   /**

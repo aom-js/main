@@ -48,7 +48,7 @@ export class Router {
 
   /**
    * Walks the controller tree rooted at `root`, builds every route and socket, and
-   * registers each route with `docs` (`docs.registerPath(route)`) so the OpenAPI
+   * registers each of them with `docs` (`docs.registerPath(route)`) so the OpenAPI
    * document reflects exactly what was built.
    *
    * @param root - root controller class, decorated with `\@Controller()`
@@ -59,7 +59,7 @@ export class Router {
     const rootInstance = AomApi.instance(root);
     // this.routesMap = new Map();
     this.build(rootInstance);
-    this.routes.forEach((route) => docs.registerPath(route));
+    [...this.routes, ...this.sockets].forEach((route) => docs.registerPath(route));
   }
 
   /**

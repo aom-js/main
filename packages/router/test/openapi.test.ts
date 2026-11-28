@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   Controller, Get, Post, Router, OpenApi,
   Title, Description, Responses, RequestBody, PathParameters, Security,
-  Params, Body, UseTag, Middleware, Before, ThisRef, MergeNextTags, IgnoreNextTags,
+  Params, Body, UseTag, Middleware, Before, ThisRef, MergeNextTags, IgnoreNextTags, WebSocketPoint,
 } from "@aom-js/router";
 import { ComponentSchema, PropertySchema } from "@aom-js/schemer";
 import type { ClassType } from "@aom-js/core";
@@ -418,5 +418,63 @@ describe("router: nullable в документе — по объявленной
     expect(json.components!.schemas!.Pet).toMatchObject({
       properties: { owner: { anyOf: [{ $ref: "#/components/schemas/Owner" }, { type: "null" }] } },
     });
+  });
+});
+
+describe("router: сокеты в документе — раздел x-websockets", () => {
+  it("операция сокета: идентификатор, параметры пути, кадры от сервера и от клиента", () => {
+    @Controller()
+    class Rooms {
+      @WebSocketPoint("/rooms/room_id")
+      @Title("Сигналы комнаты")
+      @PathParameters({ room_id: { name: "id", schema: { type: "string" } } })
+      @Responses({
+        status: 101,
+        description: "Сигнал: перечитать",
+        contentType: "text/plain",
+        schema: { type: "string", enum: ["refresh"] },
+      })
+      @RequestBody({ schema: ItemDto })
+      static async Connect() {}
+
+      @Get("/rooms")
+      static async list() {}
+    }
+    const docs = new OpenApi({ title: "t", version: "1" });
+    new Router(Rooms, docs);
+    const json = docs.toJSON() as ReturnType<OpenApi["toJSON"]> & {
+      "x-websockets": Record<string, unknown>;
+    };
+
+    expect(json["x-websockets"]).toEqual({
+      "/rooms/{id}": {
+        operationId: "Rooms_Connect",
+        summary: "Сигналы комнаты",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        security: [],
+        responses: {
+          101: {
+            description: "Сигнал: перечитать",
+            content: { "text/plain": { schema: { type: "string", enum: ["refresh"] } } },
+          },
+        },
+        requestBody: {
+          content: { "application/json": { schema: { $ref: "#/components/schemas/ItemDto" } } },
+        },
+      },
+    });
+    // в paths сокета нет: метода для него в OpenAPI не существует
+    expect(Object.keys(json.paths)).toEqual(["/rooms"]);
+  });
+
+  it("без сокетов раздела нет", () => {
+    @Controller()
+    class Plain {
+      @Get("/plain")
+      static async list() {}
+    }
+    const docs = new OpenApi({ title: "t", version: "1" });
+    new Router(Plain, docs);
+    expect(docs.toJSON()).not.toHaveProperty("x-websockets");
   });
 });
