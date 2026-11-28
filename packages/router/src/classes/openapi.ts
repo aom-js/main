@@ -358,7 +358,7 @@ export class OpenApi {
         components: { securitySchemes, schemas },
         tags: [...this.tagsSet].map((name) => ({ name })),
         paths: this.paths,
-        ...(Object.keys(this.sockets).length && { "x-websockets": this.sockets }),
+        ...(Object.keys(this.sockets).length ? { "x-websockets": this.sockets } : {}),
       }),
     );
   }
