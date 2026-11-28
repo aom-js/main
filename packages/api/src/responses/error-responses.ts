@@ -2,13 +2,14 @@ import { ComponentSchema } from "@aom-js/schemer";
 import { messages } from "../constants";
 
 import { ErrorMessage } from "./error-message";
+import { type ErrorIssue } from "./error-issue";
 import { API_ERROR_423_DATA_LOCKED } from "../constants/messages";
 
 /** `ErrorMessage` with a two-argument constructor `(message, data?)` — status comes only from the class. */
 class ErrorWithStatusResponse extends ErrorMessage {
   static status = 500;
 
-  constructor(message: string, data?: any) {
+  constructor(message: string, data?: ErrorIssue[]) {
     super(message, undefined, data);
   }
 }

@@ -216,7 +216,8 @@ export class Schemer {
       },
     ) as T;
 
-    const errors = validateSync(values, { whitelist: true });
+    // no `target`: every error would carry a copy of the whole input, on each nesting level
+    const errors = validateSync(values, { whitelist: true, validationError: { target: false } });
 
     return { values, errors };
   }

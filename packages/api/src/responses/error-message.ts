@@ -2,6 +2,7 @@ import { ComponentSchema, PropertySchema } from "@aom-js/schemer";
 //
 import { messages } from "../constants";
 import { IErrorData } from "./types";
+import { ErrorIssue } from "./error-issue";
 import { responseJsonSchema } from "../functions";
 
 /**
@@ -37,15 +38,20 @@ export class ErrorMessage extends Error implements IErrorData {
   @PropertySchema.String({ description: messages.API_ERROR_MESSAGE })
   message: string;
 
-  @PropertySchema.Any({ isOptional: true, description: messages.API_ERROR_DETAILS })
-  data?: any;
+  @PropertySchema.Type({
+    value: () => ErrorIssue,
+    isArray: true,
+    isOptional: true,
+    description: messages.API_ERROR_DETAILS,
+  })
+  data?: ErrorIssue[];
 
   /**
    * @param message - message code (e.g. `AOM_API:ERROR_NOT_FOUND`); localized by `I18nizer` if configured
    * @param status - overrides `static status` on this instance
-   * @param data - optional extra details attached to the response (e.g. validation errors)
+   * @param data - optional issues attached to the response: validation errors or the application's own
    */
-  constructor(message: string, status?: number, data?: any) {
+  constructor(message: string, status?: number, data?: ErrorIssue[]) {
     super(message);
     this.message = message;
     this.status = status || (<typeof ErrorMessage>this.constructor).status;
