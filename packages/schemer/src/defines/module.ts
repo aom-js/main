@@ -15,6 +15,48 @@ import {
   SchemaTypes,
 } from "./types";
 
+/** The keys of a rendered schema that {@link nullableToType} reads; everything else passes through. */
+type SchemaNode = {
+  nullable?: boolean;
+  type?: string | string[];
+  enum?: unknown[];
+  $ref?: string;
+  properties?: Record<string, unknown>;
+  items?: unknown;
+  oneOf?: unknown[];
+  anyOf?: unknown[];
+  allOf?: unknown[];
+};
+
+/**
+ * Rewrites the OpenAPI 3.0 keyword `nullable: true` the way JSON Schema 2020-12 (OpenAPI 3.1+)
+ * spells it: `null` joins `type` (and `enum`); a `$ref` becomes `anyOf: [{ $ref }, { type: "null" }]`;
+ * a `oneOf` gets a `null` variant; a schema with no type at all already accepts `null`. An array
+ * is nullable itself — its `items` are untouched. Walks schemas only (`properties`, `items`,
+ * `oneOf`/`anyOf`/`allOf`), never data (`default`, `examples`, `enum`).
+ */
+function nullableToType<T>(schema: T): T {
+  if (!schema || typeof schema !== "object") return schema;
+  const { nullable, ...rest } = schema as SchemaNode;
+  if (rest.properties) {
+    rest.properties = Object.fromEntries(
+      Object.entries(rest.properties).map(([name, value]) => [name, nullableToType(value)]),
+    );
+  }
+  if (rest.items) {
+    rest.items = Array.isArray(rest.items) ? rest.items.map(nullableToType) : nullableToType(rest.items);
+  }
+  for (const key of ["oneOf", "anyOf", "allOf"] as const) {
+    if (rest[key]) rest[key] = rest[key].map(nullableToType);
+  }
+  if (nullable !== true) return rest as T;
+  if (rest.enum) rest.enum = [...rest.enum, null];
+  if (rest.type) return { ...rest, type: [rest.type, "null"].flat() } as T;
+  if (rest.oneOf) return { ...rest, oneOf: [...rest.oneOf, { type: "null" }] } as T;
+  const { $ref, ...meta } = rest;
+  return ($ref ? { ...meta, anyOf: [{ $ref }, { type: "null" }] } : rest) as T;
+}
+
 /**
  * Per-class/per-property metadata node of the schemer meta-class (`AomCore` pattern from
  * `@aom-js/core`). `ComponentSchema.checkExists(Class)` is the way to read a class's raw
@@ -127,10 +169,12 @@ export class Schemer {
    * ```
    */
   render(target: ClassType): ReturnType<typeof targetConstructorToSchema> {
-    return targetConstructorToSchema(target, {
-      classTransformerMetadataStorage: defaultMetadataStorage,
-      refPointerPrefix: this.refPointerPrefix,
-    });
+    return nullableToType(
+      targetConstructorToSchema(target, {
+        classTransformerMetadataStorage: defaultMetadataStorage,
+        refPointerPrefix: this.refPointerPrefix,
+      }),
+    );
   }
 
   /**

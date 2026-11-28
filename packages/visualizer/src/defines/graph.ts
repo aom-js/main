@@ -82,7 +82,8 @@ function describeSchema(value: any): VisualSchemaRef {
   }
 
   if (Array.isArray(value.enum) && value.enum.length) {
-    return { label: `enum(${value.enum.length})` };
+    // `null` in the list is the nullable mark (JSON Schema 2020-12), not a value of the enum
+    return { label: `enum(${value.enum.filter((one: unknown) => one !== null).length})` };
   }
 
   if (Array.isArray(value.type)) {
@@ -120,9 +121,14 @@ function describeProperty(name: string, value: any, required: string[]): VisualS
     description: typeof value?.description === "string" ? value.description : undefined,
     required: required.includes(name),
     isArray: !!described.isArray,
-    nullable: value?.nullable === true || types.includes("null") || undefined,
+    nullable:
+      types.includes("null") ||
+      [value?.anyOf, value?.oneOf].flat().some((one) => one?.type === "null") ||
+      undefined,
     ref: described.ref,
-    enum: Array.isArray(value?.enum) ? value.enum.map(String) : undefined,
+    enum: Array.isArray(value?.enum)
+      ? value.enum.filter((one: unknown) => one !== null).map(String)
+      : undefined,
   };
 }
 

@@ -388,3 +388,35 @@ describe("router: путь и теги операции в OpenAPI", () => {
     );
   });
 });
+
+describe("router: nullable в документе — по объявленной версии OpenAPI", () => {
+  it("слова nullable в документе нет: null уходит в type и в anyOf", () => {
+    @ComponentSchema()
+    class Owner {
+      @PropertySchema.String({ nullable: true })
+      name!: string | null;
+    }
+    @ComponentSchema()
+    class Pet {
+      @PropertySchema.Type({ value: () => Owner, nullable: true })
+      owner!: Owner | null;
+    }
+    @Controller()
+    class Pets {
+      @Get("/pets")
+      @Responses({ status: 200, schema: Pet, description: "ok" })
+      static async list() {}
+    }
+    const docs = new OpenApi({ title: "t", version: "1" });
+    new Router(Pets, docs);
+    const json = docs.toJSON();
+
+    expect(JSON.stringify(json)).not.toContain("nullable");
+    expect(json.components!.schemas!.Owner).toMatchObject({
+      properties: { name: { type: ["string", "null"] } },
+    });
+    expect(json.components!.schemas!.Pet).toMatchObject({
+      properties: { owner: { anyOf: [{ $ref: "#/components/schemas/Owner" }, { type: "null" }] } },
+    });
+  });
+});

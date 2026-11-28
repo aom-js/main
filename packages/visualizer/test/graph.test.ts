@@ -254,3 +254,33 @@ describe("visualizer: рендер страницы", () => {
     expect(escaped).not.toContain("</script><img");
   });
 });
+
+describe("visualizer: nullable по JSON Schema 2020-12", () => {
+  it("ссылка и перечисление с null: признак nullable есть, null не считается значением", () => {
+    enum Kind {
+      Cat = "cat",
+      Dog = "dog",
+    }
+    @ComponentSchema()
+    class NullableDto {
+      @PropertySchema.Type({ value: () => TagDto, nullable: true })
+      tag!: TagDto | null;
+
+      @PropertySchema.Enum({ value: Kind, nullable: true })
+      kind!: Kind | null;
+    }
+    @Controller()
+    class Nullables {
+      @Get("/nullables")
+      @Responses({ status: 200, schema: NullableDto, description: "ok" })
+      static async list() {}
+    }
+    const { properties } = buildVisualGraph(Nullables).schemas.find((one) => one.id === "NullableDto")!;
+    expect(properties.find((one) => one.name === "tag")).toMatchObject({ ref: "TagDto", nullable: true });
+    expect(properties.find((one) => one.name === "kind")).toMatchObject({
+      type: "enum(2)",
+      nullable: true,
+      enum: ["cat", "dog"],
+    });
+  });
+});
