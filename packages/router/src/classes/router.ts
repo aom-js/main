@@ -36,7 +36,7 @@ export class Router {
   /** Flat list of every HTTP route built from the controller tree, in traversal order. */
   routes: AomRoute[] = [];
 
-  /** Flat list of every `\@WebSocketPoint` route — kept separate from `routes` and not registered in the OpenAPI document. */
+  /** Flat list of every `\@WebSocketPoint` route — kept separate from `routes`; in the OpenAPI document they go under `x-websockets`, not `paths`. */
   sockets: AomRoute[] = [];
 
   // the class the tree was built from: a route knows its router but not the root,
