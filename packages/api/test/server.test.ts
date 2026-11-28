@@ -595,6 +595,29 @@ describe("Server: HTTP-конвейер", () => {
       const res = await fetch(`${base}/hello`, { method: "OPTIONS" });
       expect(res.headers.get("access-control-allow-headers")).toBe("Content-Type,Authorization");
     });
+
+    it("Access-Control-Expose-Headers по умолчанию открывает Retry-After", async () => {
+      const res = await fetch(`${base}/hello`);
+      expect(res.headers.get("access-control-expose-headers")).toBe("Retry-After");
+    });
+
+    it("exposeHeaders из настроек заменяет список; пустой список — заголовка нет", async () => {
+      const exposed = async (exposeHeaders: string[]) => {
+        const router = new Router(TestApi, new OpenApi({ title: "expose", version: "1" }));
+        const own = new Server({ port: 0, url: "http://localhost", exposeHeaders }, router);
+        try {
+          const { port: ownPort } = own.server.address() as AddressInfo;
+          const res = await fetch(`http://127.0.0.1:${ownPort}/hello`);
+          return res.headers.get("access-control-expose-headers");
+        } finally {
+          own.server.close();
+        }
+      };
+      expect(await exposed(["Retry-After", "Content-Disposition"])).toBe(
+        "Retry-After,Content-Disposition",
+      );
+      expect(await exposed([])).toBeNull();
+    });
   });
 
   describe("OPTIONS сначала ищет маршрут", () => {

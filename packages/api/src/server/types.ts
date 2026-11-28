@@ -31,4 +31,10 @@ export interface AomServerSettings {
    * headers always win over the unfolded ones.
    */
   protocolHeaders?: string[];
+  /**
+   * Response headers a browser script on another origin may read — sent as
+   * `Access-Control-Expose-Headers` on every response. Defaults to `["Retry-After"]` (set by
+   * `RateLimit` on `429`); the given list replaces the default, `[]` omits the header.
+   */
+  exposeHeaders?: string[];
 }

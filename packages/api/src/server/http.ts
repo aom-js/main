@@ -235,6 +235,8 @@ export class Server {
       return url;
     };
 
+    const exposeHeaders = (settings.exposeHeaders ?? ["Retry-After"]).join(",");
+
     this.server = http.createServer(async (req, res) => {
       this.responses.add(res);
       res.once("close", () => this.responses.delete(res));
@@ -250,6 +252,7 @@ export class Server {
           "Access-Control-Allow-Headers",
           requestedHeaders ? String(requestedHeaders) : "Content-Type,Authorization",
         );
+        if (exposeHeaders) res.setHeader("Access-Control-Expose-Headers", exposeHeaders);
 
         const url = parseRequestUrl(req.url);
         const match = this.routeMatcher.match(<HTTPMethods>req.method, url.pathname || "/");
