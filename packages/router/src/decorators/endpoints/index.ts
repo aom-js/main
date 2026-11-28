@@ -74,8 +74,8 @@ export function Nextpoint(): ReturnType<typeof AomApi.methodDecorator> {
 // (which it indeed is) using the special "sockets" method
 /**
  * Marks a method as a websocket endpoint. Registered into `Router.sockets` (built with
- * method `"sockets"`), kept separate from `Router.routes` and **not** included in the
- * OpenAPI document.
+ * method `"sockets"`), kept separate from `Router.routes`. In the OpenAPI document it is
+ * described under the `x-websockets` extension, not under `paths` (see `OpenApi.registerPath`).
  *
  * @param path - mount path relative to the controller's prefix; defaults to `"/"`
  * @throws {Error} `NEXPOINT_DEFINE_ERROR` if the method is already `\@Middleware()` or `\@Nextpoint()`

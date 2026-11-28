@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ComponentSchema, PropertySchema, Schemer } from "@aom-js/schemer";
+import { AomSchemas, ComponentSchema, PropertySchema, Schemer } from "@aom-js/schemer";
 
 const schemer = new Schemer("#/components/schemas/");
 
@@ -76,7 +76,7 @@ describe("schemer: nullable в отрисованной схеме — по JSON
     });
   });
 
-  it("слова nullable в отрисованной схеме нет, а сырые параметры свойства не тронуты", () => {
+  it("дата получает вариант null, «любое значение» остаётся без типа; сырые параметры не тронуты", () => {
     @ComponentSchema()
     class Raw {
       @PropertySchema.Date({ nullable: true })
@@ -88,6 +88,23 @@ describe("schemer: nullable в отрисованной схеме — по JSON
       @PropertySchema.Any({ nullable: true })
       anything!: unknown;
     }
-    expect(JSON.stringify(schemer.render(Raw))).not.toContain("nullable");
+    const schema = schemer.render(Raw);
+    expect(schema.properties).toEqual({
+      at: {
+        oneOf: [
+          { format: "date", type: "string" },
+          { format: "date-time", type: "string" },
+          { type: "null" },
+        ],
+      },
+      flag: { type: ["boolean", "null"] },
+      anything: {},
+    });
+    expect(JSON.stringify(schema)).not.toContain("nullable");
+    // mapped-types, foldSchemas и codegen читают сырые параметры — в них nullable остаётся
+    const { properties } = AomSchemas.checkExists(Raw)!._;
+    for (const name of ["at", "flag", "anything"]) {
+      expect(properties.get(name)?.schemaParams).toMatchObject({ nullable: true });
+    }
   });
 });

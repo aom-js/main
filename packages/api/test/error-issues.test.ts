@@ -110,9 +110,13 @@ describe("ErrorIssue: данные ошибки — список замечан�
     }
     const schema = schemer.render(SeatsConflict);
     expect(schema.properties!.data).toMatchObject({ type: "array", items: ref("SeatsIssue") });
-    expect(schema.required).toEqual(expect.arrayContaining(["status", "message"]));
+    // data в required не попадает, хотя у наследника оно объявлено обязательным: потомок
+    // не может сделать обязательным свойство, необязательное у предка
+    expect(schema.required).toEqual(["status", "message"]);
 
-    const body = JSON.parse(JSON.stringify(new SeatsConflict("APP:SEATS", [{ release: 2 }])));
+    // конструктор наследника принимает ErrorIssue[]: литерал с новым полем передаётся приведением
+    const issues = [{ release: 2 } as SeatsIssue];
+    const body = JSON.parse(JSON.stringify(new SeatsConflict("APP:SEATS", issues)));
     expect(body).toEqual({ message: "APP:SEATS", status: 409, data: [{ release: 2 }] });
   });
 
