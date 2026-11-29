@@ -69,12 +69,19 @@ function coercion(params: CommonDescriptionsProperties, convert: (value: unknown
 }
 
 // the library's SchemaObject (openapi3-ts), taken from JSONSchema so schemer needs no extra dependency
-type Schema = Exclude<Parameters<typeof JSONSchema>[0], ((...args: never[]) => unknown) | { $ref: string }>;
+type Schema = Exclude<
+  Parameters<typeof JSONSchema>[0],
+  ((...args: never[]) => unknown) | { $ref: string }
+>;
 
 // `over` wins; its undefined keys are skipped and `items` is merged one level deep (isArray + format)
 function mergeSchemas(base: Schema, over: Schema): Schema {
-  const defined = Object.fromEntries(Object.entries(over).filter(([, value]) => value !== undefined));
-  return defined.items ? { ...base, ...defined, items: { ...base.items, ...defined.items } } : { ...base, ...defined };
+  const defined = Object.fromEntries(
+    Object.entries(over).filter(([, value]) => value !== undefined),
+  );
+  return defined.items
+    ? { ...base, ...defined, items: { ...base.items, ...defined.items } }
+    : { ...base, ...defined };
 }
 
 // class-validator-jsonschema keeps one JSONSchema per property and the later one overwrites it.
@@ -86,7 +93,8 @@ function builtinSchema(schema: Schema): PropertyDecorator {
   return (target, property) => {
     const keys = Reflect.getOwnMetadataKeys(target.constructor, property);
     const key = keys.find(
-      (item) => typeof item === "symbol" && item.description === "class-validator-jsonschema:JSONSchema",
+      (item) =>
+        typeof item === "symbol" && item.description === "class-validator-jsonschema:JSONSchema",
     );
     const own = key && Reflect.getOwnMetadata(key, target.constructor, property);
     JSONSchema(
@@ -189,7 +197,8 @@ const _String = (params: StringDescriptionsProperties = {}): PropertyDecorator =
         default: params.default,
         examples: params.examples,
         readOnly: params.readOnly,
-        ...(params.format && (params.isArray ? { items: { format: params.format } } : { format: params.format })),
+        ...(params.format &&
+          (params.isArray ? { items: { format: params.format } } : { format: params.format })),
       }),
       ...(params.decorators || []), // append the extra decorators
     ];

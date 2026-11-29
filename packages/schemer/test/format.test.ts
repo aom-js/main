@@ -56,7 +56,10 @@ describe("schemer: свой JSONSchema из decorators сливается со �
   it("потомок без своего JSONSchema не наследует описание предка", () => {
     @ComponentSchema()
     class Parent {
-      @PropertySchema.String({ description: "у предка", decorators: [JSONSchema({ format: "email" })] })
+      @PropertySchema.String({
+        description: "у предка",
+        decorators: [JSONSchema({ format: "email" })],
+      })
       mail!: string;
     }
     @ComponentSchema()
@@ -70,7 +73,9 @@ describe("schemer: свой JSONSchema из decorators сливается со �
 
 describe("schemer: PropertySchema.String({ format })", () => {
   const errorsOf = (Target: new () => object, plain: object) =>
-    validateSync(plainToInstance(Target, plain)).map((error) => Object.keys(error.constraints ?? {}));
+    validateSync(plainToInstance(Target, plain)).map((error) =>
+      Object.keys(error.constraints ?? {}),
+    );
 
   it("format: date — в схеме формат и нет шаблона даты-времени", () => {
     @ComponentSchema()
@@ -108,7 +113,14 @@ describe("schemer: PropertySchema.String({ format })", () => {
     for (const right of ["2000-02-29", "2024-02-29", "0050-01-01", "1990-12-31"]) {
       expect(errorsOf(Day, { day: right }), right).toEqual([]);
     }
-    for (const wrong of ["1900-02-29", "2023-02-29", "2024-04-31", " 1990-05-01", "1990-05-01\n", "19900-05-01"]) {
+    for (const wrong of [
+      "1900-02-29",
+      "2023-02-29",
+      "2024-04-31",
+      " 1990-05-01",
+      "1990-05-01\n",
+      "19900-05-01",
+    ]) {
       expect(errorsOf(Day, { day: wrong }), JSON.stringify(wrong)).toEqual([["isCalendarDate"]]);
     }
   });
