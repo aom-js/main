@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { plainToInstance } from "class-transformer";
 import { validateSync } from "class-validator";
 import { JSONSchema } from "class-validator-jsonschema";
-import { ComponentSchema, PropertySchema, Schemer } from "@aom-js/schemer";
+import { ComponentSchema, PartialType, PickType, PropertySchema, Schemer } from "@aom-js/schemer";
 
 const schemer = new Schemer("#/components/schemas/");
 
@@ -97,6 +97,47 @@ describe("schemer: PropertySchema.String({ format })", () => {
     }
     expect(errorsOf(Birth, { birthDate: 19900501 })).toEqual([["isCalendarDate", "isString"]]);
     expect(errorsOf(Birth, {})).toEqual([["isCalendarDate", "isString"]]);
+  });
+
+  it("format: date — края календаря", () => {
+    @ComponentSchema()
+    class Day {
+      @PropertySchema.String({ format: "date" })
+      day!: string;
+    }
+    for (const right of ["2000-02-29", "2024-02-29", "0050-01-01", "1990-12-31"]) {
+      expect(errorsOf(Day, { day: right }), right).toEqual([]);
+    }
+    for (const wrong of ["1900-02-29", "2023-02-29", "2024-04-31", " 1990-05-01", "1990-05-01\n", "19900-05-01"]) {
+      expect(errorsOf(Day, { day: wrong }), JSON.stringify(wrong)).toEqual([["isCalendarDate"]]);
+    }
+  });
+
+  it("PartialType и PickType сохраняют format, проверку и свой JSONSchema", () => {
+    @ComponentSchema()
+    class Doc {
+      @PropertySchema.String({ format: "date", description: "Дата" })
+      date!: string;
+
+      @PropertySchema.Number({ decorators: [JSONSchema({ examples: [7] })] })
+      pages!: number;
+    }
+    @ComponentSchema()
+    class DocPatch extends PartialType(Doc) {}
+    @ComponentSchema()
+    class DocDate extends PickType(Doc, ["date"]) {}
+
+    const patch = schemer.render(DocPatch).properties!;
+    expect(patch.date).toEqual({ type: "string", format: "date", description: "Дата" });
+    expect(patch.pages).toEqual({ type: "number", examples: [7] });
+    expect(errorsOf(DocPatch, {})).toEqual([]);
+    expect(errorsOf(DocPatch, { date: "2026-02-30" })).toEqual([["isCalendarDate"]]);
+    expect(schemer.render(DocDate).properties!.date).toEqual({
+      type: "string",
+      format: "date",
+      description: "Дата",
+    });
+    expect(errorsOf(DocDate, { date: "2026-02-30" })).toEqual([["isCalendarDate"]]);
   });
 
   it("isArray + format: date — items.format и проверка каждого элемента", () => {

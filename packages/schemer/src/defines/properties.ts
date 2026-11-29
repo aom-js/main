@@ -106,11 +106,11 @@ function IsCalendarDate(options?: ValidationOptions): PropertyDecorator {
     {
       name: "isCalendarDate",
       validator: {
-        validate: (value) =>
-          typeof value === "string" &&
-          CALENDAR_DATE.test(value) &&
-          !Number.isNaN(Date.parse(value)) &&
-          new Date(value).toISOString().startsWith(value),
+        validate: (value) => {
+          if (typeof value !== "string" || !CALENDAR_DATE.test(value)) return false;
+          const date = new Date(value);
+          return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+        },
         defaultMessage: buildMessage(
           (eachPrefix) => `${eachPrefix}$property must be a calendar date in the YYYY-MM-DD format`,
           options,
