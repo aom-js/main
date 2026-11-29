@@ -173,6 +173,8 @@ export class Schemer {
       targetConstructorToSchema(target, {
         classTransformerMetadataStorage: defaultMetadataStorage,
         refPointerPrefix: this.refPointerPrefix,
+        // PropertySchema.String({ format: "date" }); unknown rules would render as a $ref to design:type
+        additionalConverters: { isCalendarDate: { type: "string", format: "date" } },
       }),
     );
   }

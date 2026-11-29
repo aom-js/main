@@ -17,6 +17,9 @@ import {
   MinDate,
   MinLength,
   ValidateNested,
+  ValidateBy,
+  ValidationOptions,
+  buildMessage,
 } from "class-validator";
 import { Exclude, Transform, Type } from "class-transformer";
 import { InstanceTarget, Property, ExecutionPhase } from "@aom-js/core";
@@ -65,6 +68,59 @@ function coercion(params: CommonDescriptionsProperties, convert: (value: unknown
   );
 }
 
+// the library's SchemaObject (openapi3-ts), taken from JSONSchema so schemer needs no extra dependency
+type Schema = Exclude<Parameters<typeof JSONSchema>[0], ((...args: never[]) => unknown) | { $ref: string }>;
+
+// `over` wins; its undefined keys are skipped and `items` is merged one level deep (isArray + format)
+function mergeSchemas(base: Schema, over: Schema): Schema {
+  const defined = Object.fromEntries(Object.entries(over).filter(([, value]) => value !== undefined));
+  return defined.items ? { ...base, ...defined, items: { ...base.items, ...defined.items } } : { ...base, ...defined };
+}
+
+// class-validator-jsonschema keeps one JSONSchema per property and the later one overwrites it.
+// Reflect.decorate applies from the end, so this built-in one runs after params.decorators: it
+// merges the property's own JSONSchema in (own keys win; an own function gets the schema with the
+// built-in already applied). The metadata key is private to the library — found by its name; only
+// own metadata counts, so a redeclared property does not pick up its ancestor's JSONSchema
+function builtinSchema(schema: Schema): PropertyDecorator {
+  return (target, property) => {
+    const keys = Reflect.getOwnMetadataKeys(target.constructor, property);
+    const key = keys.find(
+      (item) => typeof item === "symbol" && item.description === "class-validator-jsonschema:JSONSchema",
+    );
+    const own = key && Reflect.getOwnMetadata(key, target.constructor, property);
+    JSONSchema(
+      typeof own === "function"
+        ? (source, options) => own(mergeSchemas(source, schema), options)
+        : mergeSchemas(schema, own ?? {}),
+    )(target, property as string); // the library types the key as string; Reflect metadata takes a symbol too
+  };
+}
+
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+// a real calendar date as `YYYY-MM-DD`: a date-only ISO string parses as UTC midnight, so an
+// impossible day (2026-02-30) is either invalid or rolls over and no longer prints back as itself
+function IsCalendarDate(options?: ValidationOptions): PropertyDecorator {
+  return ValidateBy(
+    {
+      name: "isCalendarDate",
+      validator: {
+        validate: (value) =>
+          typeof value === "string" &&
+          CALENDAR_DATE.test(value) &&
+          !Number.isNaN(Date.parse(value)) &&
+          new Date(value).toISOString().startsWith(value),
+        defaultMessage: buildMessage(
+          (eachPrefix) => `${eachPrefix}$property must be a calendar date in the YYYY-MM-DD format`,
+          options,
+        ),
+      },
+    },
+    options,
+  );
+}
+
 // only unambiguous inputs become booleans; anything else stays as is for IsBoolean to reject
 const BOOLEAN_INPUTS = new Map<unknown, boolean>([
   [true, true],
@@ -80,6 +136,12 @@ declare interface StringDescriptionsProperties extends CommonDescriptionsPropert
   minLength?: number;
   maxLength?: number;
   pattern?: string;
+  /**
+   * JSON Schema `format` of the string (`items.format` with `isArray`). `"date"` is also validated:
+   * a real calendar date as `YYYY-MM-DD` (rule `isCalendarDate`), the value stays a string. Any other
+   * format (`date-time`, `email`, `uri`…) is only written to the schema.
+   */
+  format?: string;
   default?: string;
 }
 
@@ -87,6 +149,7 @@ declare interface StringDescriptionsProperties extends CommonDescriptionsPropert
  * String property: `IsString` plus `MaxLength`/`MinLength`/`Matches` when given, and the usual
  * `IsOptional`/`IsNullable`/`Exclude`/`JSONSchema` set. `pattern` is applied as a `Matches` validator
  * and reaches the rendered JSON Schema through it (`pattern`, `items.pattern` with `isArray`).
+ * `format: "date"` adds the `isCalendarDate` validator (see `StringDescriptionsProperties.format`).
  */
 const _String = (params: StringDescriptionsProperties = {}): PropertyDecorator => {
   //
@@ -108,15 +171,19 @@ const _String = (params: StringDescriptionsProperties = {}): PropertyDecorator =
       params.maxLength != null ? MaxLength(params.maxLength, { each: params.isArray }) : undefined,
       params.minLength != null ? MinLength(params.minLength, { each: params.isArray }) : undefined,
       params.pattern ? Matches(new RegExp(params.pattern), { each: params.isArray }) : undefined,
+      params.format === "date"
+        ? IsCalendarDate({ each: params.isArray, groups: params.groups, always: params.always })
+        : undefined,
       params.nullable ? IsNullable() : undefined,
       params.hidden ? Exclude() : undefined,
-      JSONSchema({
+      builtinSchema({
         description: params.description,
         deprecated: params.deprecated,
         nullable: params.nullable,
         default: params.default,
         examples: params.examples,
         readOnly: params.readOnly,
+        ...(params.format && (params.isArray ? { items: { format: params.format } } : { format: params.format })),
       }),
       ...(params.decorators || []), // append the extra decorators
     ];
@@ -165,7 +232,7 @@ const _Number = (params: NumberDescriptionsProperties = {}) => {
       params.minValue != null ? Min(params.minValue, { each: params.isArray }) : undefined,
       params.nullable ? IsNullable() : undefined,
       params.hidden ? Exclude() : undefined,
-      JSONSchema({
+      builtinSchema({
         description: params.description,
         deprecated: params.deprecated,
         nullable: params.nullable,
@@ -212,7 +279,7 @@ const _Boolean = (params: BooleanDescriptionsProperties = {}) => {
       params.isOptional ? IsOptional() : undefined,
       params.nullable ? IsNullable() : undefined,
       params.hidden ? Exclude() : undefined,
-      JSONSchema({
+      builtinSchema({
         description: params.description,
         deprecated: params.deprecated,
         nullable: params.nullable,
@@ -258,7 +325,7 @@ const _Any = (params: AnyDescriptionsProperties = {}) => {
       params.isOptional ? IsOptional() : undefined,
       params.nullable ? IsNullable() : undefined,
       params.hidden ? Exclude() : undefined,
-      JSONSchema({
+      builtinSchema({
         description: params.description,
         deprecated: params.deprecated,
         nullable: params.nullable,
@@ -310,7 +377,7 @@ const _Enum = <T extends EnumLike>(params: EnumDescriptionsProperties<T>) => {
       params.isOptional ? IsOptional() : undefined,
       params.nullable ? IsNullable() : undefined,
       params.hidden ? Exclude() : undefined,
-      JSONSchema({
+      builtinSchema({
         description: params.description,
         deprecated: params.deprecated,
         nullable: params.nullable,
@@ -361,7 +428,7 @@ const _Date = (params: DateDescriptionsProperties = {}) => {
       params.isOptional ? IsOptional() : undefined,
       params.nullable ? IsNullable() : undefined,
       params.hidden ? Exclude() : undefined,
-      JSONSchema({
+      builtinSchema({
         description: params.description,
         deprecated: params.deprecated,
         nullable: params.nullable,
@@ -421,7 +488,7 @@ const _Type = (params: TypeDescriptionsProperties) => {
       params.isOptional ? IsOptional() : undefined,
       params.nullable ? IsNullable() : undefined,
       params.hidden ? Exclude() : undefined,
-      JSONSchema({
+      builtinSchema({
         description: params.description,
         deprecated: params.deprecated,
         nullable: params.nullable,
