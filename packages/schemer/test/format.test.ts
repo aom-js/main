@@ -140,6 +140,16 @@ describe("schemer: PropertySchema.String({ format })", () => {
     expect(errorsOf(DocDate, { date: "2026-02-30" })).toEqual([["isCalendarDate"]]);
   });
 
+  it("свой message достаётся и проверке даты", () => {
+    @ComponentSchema()
+    class Day {
+      @PropertySchema.String({ format: "date", message: "Неверная дата" })
+      day!: string;
+    }
+    const [error] = validateSync(plainToInstance(Day, { day: "2026-02-30" }));
+    expect(error.constraints).toEqual({ isCalendarDate: "Неверная дата" });
+  });
+
   it("isArray + format: date — items.format и проверка каждого элемента", () => {
     @ComponentSchema()
     class Days {

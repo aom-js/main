@@ -139,7 +139,8 @@ declare interface StringDescriptionsProperties extends CommonDescriptionsPropert
   /**
    * JSON Schema `format` of the string (`items.format` with `isArray`). `"date"` is also validated:
    * a real calendar date as `YYYY-MM-DD` (rule `isCalendarDate`), the value stays a string. Any other
-   * format (`date-time`, `email`, `uri`…) is only written to the schema.
+   * format (`date-time`, `email`, `uri`…) is only written to the schema. `message` covers this check
+   * too. An own `JSONSchema({ format })` in `decorators` wins over this parameter in the schema only.
    */
   format?: string;
   default?: string;
@@ -172,7 +173,12 @@ const _String = (params: StringDescriptionsProperties = {}): PropertyDecorator =
       params.minLength != null ? MinLength(params.minLength, { each: params.isArray }) : undefined,
       params.pattern ? Matches(new RegExp(params.pattern), { each: params.isArray }) : undefined,
       params.format === "date"
-        ? IsCalendarDate({ each: params.isArray, groups: params.groups, always: params.always })
+        ? IsCalendarDate({
+            each: params.isArray,
+            message: params.message,
+            groups: params.groups,
+            always: params.always,
+          })
         : undefined,
       params.nullable ? IsNullable() : undefined,
       params.hidden ? Exclude() : undefined,
