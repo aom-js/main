@@ -351,6 +351,7 @@ export const script = String.raw`
       ? el("div", null, route.responses.map(function (response) {
           var row = el("div", { "class": "row" + (response.schema.ref ? " link" : ""), "data-key": response.schema.ref ? "route-ref:" + route.id + ">" + response.schema.ref : null },
             el("span", { "class": "status " + statusClass(response.status), text: response.status }),
+            el("span", { "class": "prefix", text: response.contentType }),
             el("span", { "class": "pname", text: response.description || "" }),
             schemaValue(response.schema));
           if (response.schema.ref) {

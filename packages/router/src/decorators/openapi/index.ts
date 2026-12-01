@@ -82,9 +82,10 @@ export function RequestBody(schema: OpenApiRequestBody): ReturnType<typeof AomAp
 }
 
 /**
- * Declares one or more OpenAPI responses of an endpoint, keyed by HTTP status.
- * Responses accumulate across every cursor of the route; if two cursors declare a
- * response with the same `status`, the one from the later cursor wins.
+ * Declares one or more OpenAPI responses of an endpoint, keyed by status + content type.
+ * Responses accumulate across every cursor of the route: another `contentType` of the same
+ * `status` joins its `content`; the same pair from a later declaration replaces the entry
+ * and the status's description.
  *
  * @param schemas - response declarations; `isArray: true` wraps the schema as
  *   `{type: "array", items: schema}`

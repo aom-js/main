@@ -1,6 +1,8 @@
 import { Schemer, SchemasCollector } from "@aom-js/schemer";
 
-import type { InfoObject, OpenAPIObject, OperationObject, PathsObject } from "openapi3-ts/oas32";
+import type {
+  InfoObject, MediaTypeObject, OpenAPIObject, OperationObject, PathsObject, ResponseObject,
+} from "openapi3-ts/oas32";
 import * as constants from "../constants";
 import {
   FwdContainer,
@@ -96,8 +98,10 @@ export class OpenApi {
    *   operation's path (`OpenApi.replacePathKey`: also inside a segment, but `:id` does
    *   not hit `:id2`);
    * - **other parameters** (`\@QueryParameters`/`\@CookieParameters`/`\@Parameters`);
-   * - **responses** (`\@Responses`) — keyed by HTTP status, so the last cursor with a
-   *   given status wins; `isArray: true` wraps the schema as `{type: "array", items}`;
+   * - **responses** (`\@Responses`) — merged by status + content type: another type joins
+   *   the status's `content` (the description of the status stays), the same type is
+   *   replaced by the last cursor together with the description; `isArray: true` wraps
+   *   the schema of its own type as `{type: "array", items}`;
    *   `events` renders an event stream — `itemSchema` (see `eventsItemSchema`) and
    *   `schema: {type: "array", items: itemSchema}`, `text/event-stream` by default;
    * - **security** (`\@Security`) — registered once per class name via
@@ -204,27 +208,26 @@ export class OpenApi {
       });
 
       cursor.$.openApi.responses.forEach((response) => {
-        // set the response status to the last value that actually gets returned
-        const { description } = response;
+        let contentType: string;
+        let media: MediaTypeObject;
         if (response.events) {
-          const { contentType = "text/event-stream" } = response;
+          contentType = response.contentType ?? "text/event-stream";
           const itemSchema = this.eventsItemSchema(response.events, cursor, operationId);
-          currentMethod.responses![response.status] = {
-            description,
-            // OpenAPI 3.2: `schema` of a sequential media type models the whole content as an
-            // array of items — tools that don't know `itemSchema` still see the events
-            content: { [contentType]: { schema: { type: "array", items: itemSchema }, itemSchema } },
-          };
-          return;
+          // OpenAPI 3.2: `schema` of a sequential media type models the whole content as an
+          // array of items — tools that don't know `itemSchema` still see the events
+          media = { schema: { type: "array", items: itemSchema }, itemSchema } as MediaTypeObject;
+        } else {
+          contentType = response.contentType ?? "application/json";
+          const schema = this.schemaExtract(response.schema, cursor, "response");
+          media = { schema: response.isArray ? { type: "array", items: schema } : schema };
         }
-        const schema = this.schemaExtract(response.schema, cursor, "response");
-        const { contentType = "application/json", isArray } = response;
-
+        // merge key is status + content type: a new type joins the status keeping its description,
+        // the same type replaces its entry and the description (the last cursor wins, as before)
+        const known = currentMethod.responses![response.status] as ResponseObject | undefined;
+        const joins = known?.content && !(contentType in known.content);
         currentMethod.responses![response.status] = {
-          description,
-          content: {
-            [contentType]: { schema: isArray ? { type: "array", items: schema } : schema },
-          },
+          description: joins ? known.description : response.description,
+          content: { ...known?.content, [contentType]: media },
         };
       });
 

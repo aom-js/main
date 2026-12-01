@@ -63,8 +63,10 @@ export declare interface OpenApiEventsResponse extends OpenApiResponseBase {
 
 /**
  * One response declaration for `\@Responses(...)`: a regular body or a stream of events.
- * `status` is the key used to merge responses accumulated from every cursor of the route —
- * the last cursor with the same `status` replaces the whole response.
+ * `status` + `contentType` is the key used to merge responses accumulated from every cursor
+ * of the route: another `contentType` of the same `status` joins its `content` (JSON or a file
+ * under one status), the same pair is replaced by the last cursor — together with the
+ * status's `description`, which otherwise stays from its first declaration.
  */
 export declare type OpenApiResponse = OpenApiDataResponse | OpenApiEventsResponse;
 

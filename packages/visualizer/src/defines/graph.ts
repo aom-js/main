@@ -329,17 +329,17 @@ export function buildVisualGraph(
       schema: describeSchema(parameter.schema),
     }));
 
-    const responses: VisualResponse[] = Object.entries(operation.responses ?? {}).map(
+    // one row per content type: a status may carry several (JSON or a file, `OpenApi.registerPath`)
+    const responses: VisualResponse[] = Object.entries(operation.responses ?? {}).flatMap(
       ([status, response]: [string, any]) => {
-        const [contentType = "application/json", body] = Object.entries(
-          response?.content ?? {},
-        )[0] ?? ["application/json", undefined];
-        return {
+        const content: [string, any][] = Object.entries(response?.content ?? {});
+        if (!content.length) content.push(["application/json", undefined]);
+        return content.map(([contentType, body]) => ({
           status,
           description: response?.description,
           contentType,
-          schema: describeSchema((body as any)?.schema),
-        };
+          schema: describeSchema(body?.schema),
+        }));
       },
     );
 

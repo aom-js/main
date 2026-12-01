@@ -53,7 +53,10 @@ class Shared {
 class Items {
   @Get("/")
   @Title("Список позиций")
-  @Responses({ status: 200, schema: ItemDto, description: "ok", isArray: true })
+  @Responses(
+    { status: 200, schema: ItemDto, description: "ok", isArray: true },
+    { status: 200, description: "файлом", contentType: "text/csv", schema: { type: "string", format: "binary" } },
+  )
   @UseMarker(Shared.Mark)
   static async list() {
     return [];
@@ -137,6 +140,14 @@ describe("visualizer: сборка графа", () => {
     expect(route.requestBody).toMatchObject({ contentType: "application/json" });
     expect(route.requestBody!.schema.ref).toBe("ItemDto");
     expect(route.responses.map((one) => one.status)).toEqual(["201"]);
+  });
+
+  it("статус с несколькими типами содержимого — строка на каждый тип", () => {
+    const route = graph.routes.find((one) => one.id === "get /items")!;
+    expect(route.responses.map((one) => [one.status, one.contentType])).toEqual([
+      ["200", "application/json"],
+      ["200", "text/csv"],
+    ]);
   });
 
   it("сохраняет маркеры маршрута", () => {

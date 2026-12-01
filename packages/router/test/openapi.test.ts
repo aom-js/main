@@ -271,6 +271,151 @@ describe("router: поток событий в @Responses (events → itemSchema
   });
 });
 
+describe("router: ответы одного статуса сливаются по типу содержимого", () => {
+  const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const file = { type: "string", format: "binary" };
+
+  @ComponentSchema()
+  class Table {
+    @PropertySchema.String({})
+    title!: string;
+  }
+
+  @ComponentSchema()
+  class Other {
+    @PropertySchema.Number({})
+    total!: number;
+  }
+
+  const docsOf = (root: ClassType) => {
+    const docs = new OpenApi({ title: "t", version: "1" });
+    new Router(root, docs);
+    return docs.toJSON();
+  };
+
+  it("один статус — несколько типов содержимого: JSON и файлы рядом", () => {
+    @Controller()
+    class Reports {
+      @Get("/report")
+      @Responses(
+        { status: 200, description: "Сводка", schema: Table },
+        { status: 200, description: "Сводка файлом", contentType: "text/csv", schema: file },
+        { status: 200, description: "Сводка файлом", contentType: XLSX, schema: file },
+      )
+      static async report() {}
+    }
+
+    const ok = docsOf(Reports).paths["/report"].get.responses["200"];
+    expect(Object.keys(ok.content)).toEqual(["application/json", "text/csv", XLSX]);
+    expect(ok.content["application/json"].schema).toEqual({ $ref: "#/components/schemas/Table" });
+    expect(ok.content["text/csv"].schema).toEqual(file);
+    expect(ok.description).toBe("Сводка");
+  });
+
+  it("тот же тип у посредника и конечной точки — последний заменяет запись и описание; другие статусы на месте", () => {
+    class Steps {
+      @Middleware()
+      @Responses(
+        { status: 200, description: "A", schema: Table },
+        { status: 401, description: "нет доступа", schema: Other },
+      )
+      static async guard() {}
+    }
+
+    @Controller()
+    class Chain {
+      @Get("/one")
+      @Before(Steps.guard)
+      @Responses({ status: 200, description: "B", schema: Other })
+      static async one() {}
+    }
+
+    const responses = docsOf(Chain).paths["/one"].get.responses;
+    expect(responses["200"]).toEqual({
+      description: "B",
+      content: { "application/json": { schema: { $ref: "#/components/schemas/Other" } } },
+    });
+    expect(responses["401"].description).toBe("нет доступа");
+  });
+
+  it("между шагами цепочки: другой тип добавляется, повтор типа заменяет только себя и описание", () => {
+    class Steps {
+      @Middleware()
+      @Responses({ status: 200, description: "A", schema: Table })
+      static async guard() {}
+    }
+
+    @Controller()
+    class Chain {
+      @Get("/file")
+      @Before(Steps.guard)
+      @Responses({ status: 200, description: "B", contentType: "text/csv", schema: file })
+      static async file() {}
+
+      @Get("/again")
+      @Before(Steps.guard)
+      @Responses(
+        { status: 200, description: "B", contentType: "text/csv", schema: file },
+        { status: 200, description: "C", schema: Other },
+      )
+      static async again() {}
+    }
+
+    const paths = docsOf(Chain).paths;
+    expect(paths["/file"].get.responses["200"]).toEqual({
+      description: "A",
+      content: {
+        "application/json": { schema: { $ref: "#/components/schemas/Table" } },
+        "text/csv": { schema: file },
+      },
+    });
+    expect(paths["/again"].get.responses["200"]).toEqual({
+      description: "C",
+      content: {
+        "application/json": { schema: { $ref: "#/components/schemas/Other" } },
+        "text/csv": { schema: file },
+      },
+    });
+  });
+
+  it("isArray оборачивает только свой тип содержимого", () => {
+    @Controller()
+    class List {
+      @Get("/list")
+      @Responses(
+        { status: 200, description: "список", schema: Table, isArray: true },
+        { status: 200, description: "файлом", contentType: "text/csv", schema: file },
+      )
+      static async list() {}
+    }
+
+    const { content } = docsOf(List).paths["/list"].get.responses["200"];
+    expect(content["application/json"].schema).toEqual({
+      type: "array",
+      items: { $ref: "#/components/schemas/Table" },
+    });
+    expect(content["text/csv"].schema).toEqual(file);
+  });
+
+  it("два потока одного статуса и типа — последний заменяет, itemSchema последнего", () => {
+    @Controller()
+    class Streams {
+      @Get("/s")
+      @Responses(
+        { status: 200, description: "первый", events: { a: Table } },
+        { status: 200, description: "второй", events: { b: Other } },
+      )
+      static async s() {}
+    }
+
+    const ok = docsOf(Streams).paths["/s"].get.responses["200"];
+    expect(Object.keys(ok.content)).toEqual(["text/event-stream"]);
+    expect(ok.description).toBe("второй");
+    expect(ok.content["text/event-stream"].itemSchema.properties.data.contentSchema.properties.type)
+      .toEqual({ enum: ["b"] });
+  });
+});
+
 describe("router: путь и теги операции в OpenAPI", () => {
   const docsOf = (root: ClassType) => {
     const docs = new OpenApi({ title: "t", version: "1" });
