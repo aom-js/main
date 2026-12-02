@@ -113,9 +113,9 @@ export class I18nizer {
    * sorted longest-first so a shorter code can't shadow a longer one that contains it). A code is
    * replaced only as a whole word: the chars right before and after it must not belong to the key
    * alphabet `[A-Za-z0-9_:]` (so `ERROR_NOT_FOUND` is not cut out of `AOM_API:ERROR_NOT_FOUND`,
-   * nor out of `MY_ERROR_NOT_FOUND`). Mind JSON escapes: a code right after `\n` in a string
-   * follows the letter `n` once serialized and stays untranslated. Codes without a translation,
-   * and requests for a locale that isn't registered, are returned unchanged.
+   * nor out of `MY_ERROR_NOT_FOUND`). Mind JSON escapes: a code right after `\n`, `\t` or `\r`
+   * in a string follows the letter `n`/`t`/`r` once serialized and stays untranslated. Codes
+   * without a translation, and requests for a locale that isn't registered, are returned unchanged.
    */
   localize(text: string, locale: I18nLocale): string {
     if (locale && this.localesStruct[locale]) {
@@ -154,7 +154,10 @@ export class I18nizer {
       const dict = this.localesStruct[locale];
       const keys = Object.keys(dict).sort((a, b) => b.length - a.length);
       // a code counts only as a whole word: no key-alphabet char (`[A-Za-z0-9_:]`) right before or after it
-      this.regexMap[locale] = new RegExp(`(?<![\\w:])(?:${keys.map(escape).join("|")})(?![\\w:])`, "g");
+      this.regexMap[locale] = new RegExp(
+        `(?<![\\w:])(?:${keys.map(escape).join("|")})(?![\\w:])`,
+        "g",
+      );
     });
   }
 

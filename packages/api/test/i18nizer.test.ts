@@ -9,7 +9,7 @@ describe("I18nizer.localize: только целые коды", () => {
       ERROR_NOT_FOUND: "Нет",
     },
   });
-  // словарь из конструктора регистрируется через addLocalesMap — так же, как в Server
+  // выражение для словаря из конструктора строит только addLocales* — так его вызывает и Server
   i18n.addLocalesMap("ru", {});
 
   it.each([
@@ -21,11 +21,17 @@ describe("I18nizer.localize: только целые коды", () => {
     ['{"m":"AOM_API:ERROR_NOT_FOUND"}', '{"m":"Не найдено"}'],
     ['{"m":"APP:ERROR_NOT_FOUND"}', '{"m":"APP:ERROR_NOT_FOUND"}'],
     ['{"m":"ERROR_NOT_FOUND"}', '{"m":"Нет"}'],
-    ['{"m":"Ошибка: GROUP_UNREACHABLE, повторите"}', '{"m":"Ошибка: Группа недостижима, повторите"}'],
+    [
+      '{"m":"Ошибка: GROUP_UNREACHABLE, повторите"}',
+      '{"m":"Ошибка: Группа недостижима, повторите"}',
+    ],
     ["GROUP_UNREACHABLE", "Группа недостижима"],
     // после сериализации перед кодом стоит буква `n` из `\n` — код не целый, остаётся как есть
     ['{"m":"a\\nGROUP_UNREACHABLE"}', '{"m":"a\\nGROUP_UNREACHABLE"}'],
-    ['{"a":"GROUP_UNREACHABLE","b":"GROUP_UNREACHABLE"}', '{"a":"Группа недостижима","b":"Группа недостижима"}'],
+    [
+      '{"a":"GROUP_UNREACHABLE","b":"GROUP_UNREACHABLE"}',
+      '{"a":"Группа недостижима","b":"Группа недостижима"}',
+    ],
     ['{"text":"без кодов"}', '{"text":"без кодов"}'],
     ["", ""],
   ])("%s → %s", (input, expected) => {
@@ -33,6 +39,8 @@ describe("I18nizer.localize: только целые коды", () => {
   });
 
   it("неизвестная локаль — текст как есть", () => {
-    expect(i18n.localize('{"code":"GROUP_UNREACHABLE"}', "de")).toBe('{"code":"GROUP_UNREACHABLE"}');
+    expect(i18n.localize('{"code":"GROUP_UNREACHABLE"}', "de")).toBe(
+      '{"code":"GROUP_UNREACHABLE"}',
+    );
   });
 });
