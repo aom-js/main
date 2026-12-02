@@ -116,9 +116,9 @@ export class I18nizer {
    * nor a `:` with such a char on its other side — keys use `:` only between word chars (so
    * `ERROR_NOT_FOUND` is not cut out of `AOM_API:ERROR_NOT_FOUND`, `MY_ERROR_NOT_FOUND` or
    * `ERROR_NOT_FOUND:42`, while `ERROR_NOT_FOUND: text` is translated). Mind JSON escapes: a code
-   * right after `\n`, `\t`, `\r` (or another escape) follows a letter or digit once serialized
-   * and stays untranslated. Codes
-   * without a translation, and requests for a locale that isn't registered, are returned unchanged.
+   * right after `\n`, `\t`, `\r`, `\b`, `\f` or `\uXXXX` follows a letter or digit once
+   * serialized and stays untranslated (after `\"` and `\\` it is translated). Codes without a
+   * translation, and requests for a locale that isn't registered, are returned unchanged.
    */
   localize(text: string, locale: I18nLocale): string {
     if (locale && this.localesStruct[locale]) {
