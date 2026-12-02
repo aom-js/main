@@ -18,9 +18,10 @@ export declare type I18nizerInPath = "query" | "header";
  *
  * `Server` calls {@link I18nizer.localize} on the final JSON/plain-text payload just before
  * writing it, so substitution runs on the **serialized string**, not on the response object.
- * Only whole codes are replaced: a code glued to a key-alphabet char (`[A-Za-z0-9_:]`), like
- * `GROUP_UNREACHABLE` inside `MY_GROUP_UNREACHABLE_FLAG`, stays as is. A whole code anywhere in the
- * payload (user data included) is still translated, so message codes must not double as data values.
+ * Only whole codes are replaced: a code glued to a key char (`[A-Za-z0-9_]`, or `:` joining it
+ * to one), like `GROUP_UNREACHABLE` inside `MY_GROUP_UNREACHABLE_FLAG`, stays as is. A whole
+ * code anywhere in the payload (user data included) is still translated, so message codes must
+ * not double as data values.
  *
  * @example
  * ```ts
@@ -111,10 +112,12 @@ export class I18nizer {
    *
    * Runs on the already-serialized response string via a single combined regexp (codes are
    * sorted longest-first so a shorter code can't shadow a longer one that contains it). A code is
-   * replaced only as a whole word: the chars right before and after it must not belong to the key
-   * alphabet `[A-Za-z0-9_:]` (so `ERROR_NOT_FOUND` is not cut out of `AOM_API:ERROR_NOT_FOUND`,
-   * nor out of `MY_ERROR_NOT_FOUND`). Mind JSON escapes: a code right after `\n`, `\t` or `\r`
-   * in a string follows the letter `n`/`t`/`r` once serialized and stays untranslated. Codes
+   * replaced only as a whole word: the char right before and after it must not be `[A-Za-z0-9_]`,
+   * nor a `:` with such a char on its other side — keys use `:` only between word chars (so
+   * `ERROR_NOT_FOUND` is not cut out of `AOM_API:ERROR_NOT_FOUND`, `MY_ERROR_NOT_FOUND` or
+   * `ERROR_NOT_FOUND:42`, while `ERROR_NOT_FOUND: text` is translated). Mind JSON escapes: a code
+   * right after `\n`, `\t`, `\r` (or another escape) follows a letter or digit once serialized
+   * and stays untranslated. Codes
    * without a translation, and requests for a locale that isn't registered, are returned unchanged.
    */
   localize(text: string, locale: I18nLocale): string {
@@ -153,9 +156,9 @@ export class I18nizer {
     locales.forEach((locale) => {
       const dict = this.localesStruct[locale];
       const keys = Object.keys(dict).sort((a, b) => b.length - a.length);
-      // a code counts only as a whole word: no key-alphabet char (`[A-Za-z0-9_:]`) right before or after it
+      // whole word only: no `\w` next to the code, nor a `:` joining it to a `\w` (`APP:CODE`)
       this.regexMap[locale] = new RegExp(
-        `(?<![\\w:])(?:${keys.map(escape).join("|")})(?![\\w:])`,
+        `(?<!\\w|\\w:)(?:${keys.map(escape).join("|")})(?!\\w|:\\w)`,
         "g",
       );
     });
