@@ -18,8 +18,9 @@ export declare type I18nizerInPath = "query" | "header";
  *
  * `Server` calls {@link I18nizer.localize} on the final JSON/plain-text payload just before
  * writing it, so substitution runs on the **serialized string**, not on the response object.
- * That is why the message codes chosen for `ErrorMessage`/`*Response` classes must not collide
- * with substrings that legitimately appear elsewhere in a response.
+ * Only whole codes are replaced: a code glued to a key-alphabet char (`[A-Za-z0-9_:]`), like
+ * `GROUP_UNREACHABLE` inside `MY_GROUP_UNREACHABLE_FLAG`, stays as is. A whole code anywhere in the
+ * payload (user data included) is still translated, so message codes must not double as data values.
  *
  * @example
  * ```ts
@@ -109,9 +110,12 @@ export class I18nizer {
    * Replaces every known message code inside `text` with its translation for `locale`.
    *
    * Runs on the already-serialized response string via a single combined regexp (codes are
-   * sorted longest-first so a shorter code can't shadow a longer one that contains it). Codes
-   * without a translation in the dictionary, and requests for a locale that isn't registered,
-   * are returned unchanged.
+   * sorted longest-first so a shorter code can't shadow a longer one that contains it). A code is
+   * replaced only as a whole word: the chars right before and after it must not belong to the key
+   * alphabet `[A-Za-z0-9_:]` (so `ERROR_NOT_FOUND` is not cut out of `AOM_API:ERROR_NOT_FOUND`,
+   * nor out of `MY_ERROR_NOT_FOUND`). Mind JSON escapes: a code right after `\n` in a string
+   * follows the letter `n` once serialized and stays untranslated. Codes without a translation,
+   * and requests for a locale that isn't registered, are returned unchanged.
    */
   localize(text: string, locale: I18nLocale): string {
     if (locale && this.localesStruct[locale]) {
@@ -149,7 +153,8 @@ export class I18nizer {
     locales.forEach((locale) => {
       const dict = this.localesStruct[locale];
       const keys = Object.keys(dict).sort((a, b) => b.length - a.length);
-      this.regexMap[locale] = new RegExp(keys.map(escape).join("|"), "g");
+      // a code counts only as a whole word: no key-alphabet char (`[A-Za-z0-9_:]`) right before or after it
+      this.regexMap[locale] = new RegExp(`(?<![\\w:])(?:${keys.map(escape).join("|")})(?![\\w:])`, "g");
     });
   }
 
