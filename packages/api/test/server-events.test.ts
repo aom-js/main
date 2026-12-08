@@ -253,6 +253,10 @@ describe("AomServerEvents: реестр потоков", () => {
     stream.destroy();
     await new Promise((resolve) => stream.once("close", resolve));
     expect(events.connections.size).toBe(0);
+    // и broadcast о нём забыл: в закрытый поток не пишет
+    const write = vi.spyOn(stream, "write");
+    events.broadcast("unread", { total: 1 });
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("attach и detach меняют ключи живых потоков с ключом byKey, drop снимает ключ со всех", () => {

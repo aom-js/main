@@ -81,6 +81,7 @@ export class AomServerEvents<E extends Record<string, ClassConstructor>> {
    * Sets the event-stream headers on `res`, opens a stream with the first frame (`retry:` or
    * `: connected` — headers leave at once, the client sees the connection open), registers it
    * under every key of `ids` with a heartbeat, and drops it from all its keys when it closes.
+   * An empty `ids` opens a stream that gets `broadcast` only.
    */
   connect(ids: string | readonly string[], res: HttpResponse): PassThrough {
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -133,7 +134,9 @@ export class AomServerEvents<E extends Record<string, ClassConstructor>> {
 
   /** Removes `key` from all its streams; the streams stay open. */
   drop(key: string): this {
-    return this.detach(key, key);
+    this.connections.get(key)?.forEach((stream) => this.streamKeys.get(stream)?.delete(key));
+    this.connections.delete(key);
+    return this;
   }
 
   /**
@@ -143,7 +146,9 @@ export class AomServerEvents<E extends Record<string, ClassConstructor>> {
    * it under the keys of that moment.
    */
   close(key: string): this {
-    this.streamsOf(key).forEach((stream) => {
+    const streams = this.streamsOf(key);
+    this.drop(key);
+    streams.forEach((stream) => {
       this.forget(stream);
       stream.end();
     });
