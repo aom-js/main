@@ -214,6 +214,11 @@ describe("AomServerEvents: реестр потоков", () => {
     expect(events.connections.get("a")).toEqual([a2]);
     events.disconnect("a", a2);
     expect(events.connections.has("a")).toBe(false);
+    // поток без ключей открыт и получает broadcast
+    [a1, a2].forEach(drained);
+    events.broadcast("unread", { total: 1 });
+    expect(drained(a2)).toBe('data: {"type":"unread","unread":{"total":1}}\n\n');
+    [a1, a2].forEach((s) => s.destroy());
   });
 
   it("закрытие потока снимает его с реестра", async () => {
