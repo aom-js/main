@@ -22,6 +22,9 @@ const schemer = new Schemer(OpenApi.refPointerPrefix);
 
 const LINE_BREAK = /[\r\n]/;
 
+const listOf = (ids: string | readonly string[]): readonly string[] =>
+  typeof ids === "string" ? [ids] : ids;
+
 /**
  * Event envelope of the dictionary `E`: `{ type: K, [K]: value }` for one key `K` of `E` — a union
  * over the keys. The client reads `type` and takes the value `envelope[envelope.type]`.
@@ -47,14 +50,18 @@ export function formatServerEvent(data: unknown, eventId?: string): string {
 }
 
 /**
- * Registry of Server-Sent Events streams, keyed by an application-defined connection id (e.g. an
- * employee id), typed by the dictionary `schemas` (event name → `\@ComponentSchema` class of its
- * `data`). The SSE route is a plain `\@Get` that returns `connect(id, res)`: `Server` pipes the
- * returned stream into the response. Streams live in the memory of the current process only:
- * `send`/`broadcast` reach this process's clients; other processes deliver through an isolator.
+ * Registry of Server-Sent Events streams, keyed by application-defined connection keys (e.g. an
+ * employee id, an organization id), typed by the dictionary `schemas` (event name →
+ * `\@ComponentSchema` class of its `data`). One stream may live under several keys. The SSE route
+ * is a plain `\@Get` that returns `connect(ids, res)`: `Server` pipes the returned stream into the
+ * response. Streams live in the memory of the current process only: `send`/`broadcast` and the key
+ * changes reach this process's clients; other processes deliver through an isolator.
  */
 export class AomServerEvents<E extends Record<string, ClassConstructor>> {
   connections: Map<string, PassThrough[]> = new Map();
+
+  /** Keys of every open stream; a stream left without keys still gets `broadcast` until it closes. */
+  private readonly streamKeys = new Map<PassThrough, Set<string>>();
 
   /** @throws {Error} when the dictionary has the key `type` — the envelope's type takes it */
   constructor(
@@ -73,9 +80,9 @@ export class AomServerEvents<E extends Record<string, ClassConstructor>> {
   /**
    * Sets the event-stream headers on `res`, opens a stream with the first frame (`retry:` or
    * `: connected` — headers leave at once, the client sees the connection open), registers it
-   * under `id` with a heartbeat, and drops it from the registry when it closes.
+   * under every key of `ids` with a heartbeat, and drops it from all its keys when it closes.
    */
-  connect(id: string, res: HttpResponse): PassThrough {
+  connect(ids: string | readonly string[], res: HttpResponse): PassThrough {
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
@@ -84,36 +91,79 @@ export class AomServerEvents<E extends Record<string, ClassConstructor>> {
     const { heartbeat = 25000, retry } = this.options;
     const stream = new PassThrough();
     stream.write(retry === undefined ? ": connected\n\n" : `retry: ${retry}\n\n`);
-    this.connections.set(id, [...(this.connections.get(id) ?? []), stream]);
+    this.streamKeys.set(stream, new Set());
+    listOf(ids).forEach((id) => this.link(id, stream));
 
+    // a stream ended by close(key) emits "close" only once read to the end: stop the timer here,
+    // a write after end would throw on the stream
     const timer =
-      heartbeat > 0 ? setInterval(() => stream.write(": ping\n\n"), heartbeat).unref() : undefined;
+      heartbeat > 0
+        ? setInterval(() => {
+            if (stream.writableEnded) clearInterval(timer);
+            else stream.write(": ping\n\n");
+          }, heartbeat).unref()
+        : undefined;
     stream.once("close", () => {
       clearInterval(timer);
-      this.disconnect(id, stream);
+      this.forget(stream);
     });
     return stream;
   }
 
-  /** Removes `stream` from `id`'s streams; the last one removes the key. */
+  /** Removes `stream` from `id`'s streams (the stream stays open); the last one removes the key. */
   disconnect(id: string, stream: PassThrough): this {
     const streams = (this.connections.get(id) ?? []).filter((item) => item !== stream);
     if (streams.length) this.connections.set(id, streams);
     else this.connections.delete(id);
+    this.streamKeys.get(stream)?.delete(id);
     return this;
   }
 
-  /** Writes the envelope `{ type, [type]: value }` to every stream registered under `id`; an unknown id is a no-op. */
+  /** Adds `key` to every open stream registered under `byKey`; an unknown `byKey` is a no-op. */
+  attach(byKey: string, key: string): this {
+    this.streamsOf(byKey).forEach((stream) => this.link(key, stream));
+    return this;
+  }
+
+  /** Removes `key` from every stream registered under `byKey`; the streams stay open. */
+  detach(byKey: string, key: string): this {
+    this.streamsOf(byKey).forEach((stream) => this.disconnect(key, stream));
+    return this;
+  }
+
+  /** Removes `key` from all its streams; the streams stay open. */
+  drop(key: string): this {
+    return this.detach(key, key);
+  }
+
+  /**
+   * Ends every stream under `key`: its response finishes normally after the frames already
+   * written, the stream leaves all its keys at once. A client that reconnects on a normal end
+   * (with `@microsoft/fetch-event-source` — `onclose` throws) comes back, and the route registers
+   * it under the keys of that moment.
+   */
+  close(key: string): this {
+    this.streamsOf(key).forEach((stream) => {
+      this.forget(stream);
+      stream.end();
+    });
+    return this;
+  }
+
+  /**
+   * Writes the envelope `{ type, [type]: value }` to every stream under any key of `ids` — once per
+   * stream; an unknown id is a no-op.
+   */
   send<K extends keyof E & string>(
-    id: string,
+    ids: string | readonly string[],
     type: K,
     value: InstanceType<E[K]>,
     eventId?: string,
   ): void {
-    this.sendEnvelope(id, { type, [type]: value } as EventEnvelope<E>, eventId);
+    this.sendEnvelope(ids, { type, [type]: value } as EventEnvelope<E>, eventId);
   }
 
-  /** Writes the envelope `{ type, [type]: value }` to every stream of every id. */
+  /** Writes the envelope `{ type, [type]: value }` to every open stream, once per stream. */
   broadcast<K extends keyof E & string>(
     type: K,
     value: InstanceType<E[K]>,
@@ -123,20 +173,46 @@ export class AomServerEvents<E extends Record<string, ClassConstructor>> {
   }
 
   /**
-   * Writes a ready envelope (e.g. one that came over the bus) to every stream registered under `id`.
+   * Writes a ready envelope (e.g. one that came over the bus) to every stream under any key of
+   * `ids` — once per stream.
    *
-   * @throws {Error} on a wrong envelope (see `frameOf`) — even when `id` has no streams
+   * @throws {Error} on a wrong envelope (see `frameOf`) — even when `ids` have no streams
    */
-  sendEnvelope(id: string, envelope: EventEnvelope<E>, eventId?: string): void {
+  sendEnvelope(
+    ids: string | readonly string[],
+    envelope: EventEnvelope<E>,
+    eventId?: string,
+  ): void {
     const frame = this.frameOf(envelope, eventId);
     // shortcut: a slow client's PassThrough buffers without limit (write() result is ignored), cap or drop the stream once a client is seen lagging
-    this.connections.get(id)?.forEach((stream) => stream.write(frame));
+    new Set(listOf(ids).flatMap((id) => this.streamsOf(id))).forEach((stream) =>
+      stream.write(frame),
+    );
   }
 
-  /** Writes a ready envelope to every stream of every id; throws on a wrong envelope, as `sendEnvelope`. */
+  /** Writes a ready envelope to every open stream, once per stream; throws on a wrong envelope, as `sendEnvelope`. */
   broadcastEnvelope(envelope: EventEnvelope<E>, eventId?: string): void {
     const frame = this.frameOf(envelope, eventId);
-    this.connections.forEach((streams) => streams.forEach((stream) => stream.write(frame)));
+    this.streamKeys.forEach((_, stream) => stream.write(frame));
+  }
+
+  /** A copy of `id`'s streams: callers change the registry while walking it. */
+  private streamsOf(id: string): PassThrough[] {
+    return [...(this.connections.get(id) ?? [])];
+  }
+
+  /** Registers an open stream under `id`, once. */
+  private link(id: string, stream: PassThrough): void {
+    const keys = this.streamKeys.get(stream);
+    if (!keys || keys.has(id)) return;
+    keys.add(id);
+    this.connections.set(id, [...(this.connections.get(id) ?? []), stream]);
+  }
+
+  /** Removes `stream` from all its keys and from the registry. */
+  private forget(stream: PassThrough): void {
+    [...(this.streamKeys.get(stream) ?? [])].forEach((id) => this.disconnect(id, stream));
+    this.streamKeys.delete(stream);
   }
 
   /**

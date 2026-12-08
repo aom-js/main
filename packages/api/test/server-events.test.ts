@@ -224,6 +224,94 @@ describe("AomServerEvents: реестр потоков", () => {
     expect(events.connections.has("a")).toBe(false);
   });
 
+  it("поток под несколькими ключами: кадр по каждому ключу, по набору ключей и broadcast — один раз", () => {
+    const events = new AomServerEvents({ unread: Unread }, { heartbeat: 0 });
+    const many = events.connect(["user:1", "org:1", "mgmt:1"], fakeRes().res);
+    const one = events.connect("org:1", fakeRes().res);
+    const other = events.connect(["user:2", "org:2"], fakeRes().res);
+    [many, one, other].forEach(drained);
+    const frame = (total: number) => `data: {"type":"unread","unread":{"total":${total}}}\n\n`;
+
+    for (const key of ["user:1", "org:1", "mgmt:1"]) {
+      events.send(key, "unread", { total: 1 });
+      expect(drained(many)).toBe(frame(1));
+    }
+    expect([one, other].map(drained)).toEqual([frame(1), ""]); // org:1 — и его ключ
+    events.send(["user:1", "org:1", "mgmt:1", "org:1"], "unread", { total: 2 });
+    expect([many, one, other].map(drained)).toEqual([frame(2), frame(2), ""]);
+    events.sendEnvelope(["mgmt:1", "org:2"], { type: "unread", unread: { total: 3 } });
+    expect([many, one, other].map(drained)).toEqual([frame(3), "", frame(3)]);
+    events.broadcast("unread", { total: 4 });
+    expect([many, one, other].map(drained)).toEqual(Array(3).fill(frame(4)));
+    [many, one, other].forEach((s) => s.destroy());
+  });
+
+  it("закрытие потока снимает его со всех ключей: реестр пуст", async () => {
+    const events = new AomServerEvents({ unread: Unread }, { heartbeat: 0 });
+    const stream = events.connect(["a", "b", "c"], fakeRes().res);
+    expect([...events.connections.keys()]).toEqual(["a", "b", "c"]);
+    stream.destroy();
+    await new Promise((resolve) => stream.once("close", resolve));
+    expect(events.connections.size).toBe(0);
+  });
+
+  it("attach и detach меняют ключи живых потоков с ключом byKey, drop снимает ключ со всех", () => {
+    const events = new AomServerEvents({ unread: Unread }, { heartbeat: 0 });
+    const [x1, x2, y] = [["user:1", "org:x"], ["user:2", "org:x"], ["org:y"]].map((ids) =>
+      events.connect(ids, fakeRes().res),
+    );
+    [x1, x2, y].forEach(drained);
+    const frame = 'data: {"type":"unread","unread":{"total":1}}\n\n';
+
+    events.attach("org:x", "mgmt:m").attach("org:y", "mgmt:m").attach("org:x", "mgmt:m");
+    expect(events.connections.get("mgmt:m")).toEqual([x1, x2, y]);
+    events.send("mgmt:m", "unread", { total: 1 });
+    expect([x1, x2, y].map(drained)).toEqual([frame, frame, frame]);
+
+    events.detach("org:x", "mgmt:m");
+    expect(events.connections.get("mgmt:m")).toEqual([y]);
+    expect(events.connections.get("org:x")).toEqual([x1, x2]);
+
+    events.attach("org:x", "mgmt:m").drop("mgmt:m");
+    expect(events.connections.has("mgmt:m")).toBe(false);
+    events.send("mgmt:m", "unread", { total: 1 });
+    expect([x1, x2, y].map(drained)).toEqual(["", "", ""]);
+    // потоки живы: свои ключи на месте, broadcast доходит и до потока без ключей
+    events.drop("org:y");
+    events.broadcast("unread", { total: 1 });
+    expect([x1, x2, y].map(drained)).toEqual([frame, frame, frame]);
+    // неизвестный byKey — ничего
+    events.attach("nobody", "k").detach("nobody", "k").drop("nobody");
+    expect(events.connections.has("k")).toBe(false);
+    [x1, x2, y].forEach((s) => s.destroy());
+  });
+
+  it("ключ, добавленный attach, снимается закрытием потока", async () => {
+    const events = new AomServerEvents({ unread: Unread }, { heartbeat: 0 });
+    const stream = events.connect("org:x", fakeRes().res);
+    events.attach("org:x", "mgmt:m");
+    stream.destroy();
+    await new Promise((resolve) => stream.once("close", resolve));
+    expect(events.connections.size).toBe(0);
+  });
+
+  it("close(key) завершает потоки ключа и сразу снимает их со всех ключей; heartbeat в завершённый поток не пишет", async () => {
+    const events = new AomServerEvents({ unread: Unread }, { heartbeat: 10 });
+    const [x, y] = [["user:1", "mgmt:m"], ["user:2"]].map((ids) =>
+      events.connect(ids, fakeRes().res),
+    );
+    events.close("mgmt:m").close("nobody");
+    expect(x.writableEnded).toBe(true);
+    expect([...events.connections.keys()]).toEqual(["user:2"]);
+    const write = vi.spyOn(x, "write");
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(write).not.toHaveBeenCalled();
+    events.broadcast("unread", { total: 1 });
+    expect(write).not.toHaveBeenCalled();
+    expect(y.writableEnded).toBe(false);
+    y.destroy();
+  });
+
   it("heartbeat пишет комментарий ping, после закрытия — перестаёт", async () => {
     const events = new AomServerEvents({ unread: Unread }, { heartbeat: 20 });
     const stream = events.connect("a", fakeRes().res);
@@ -281,7 +369,8 @@ describe("AomServerEvents через реальный Server", () => {
     @Get("/events")
     @Responses(events.JSONSchema("поток событий"))
     static Connect(@Headers("x-user") user: string, @Ctx() { res }: HttpCtx) {
-      return events.connect(user, res);
+      // несколько ключей через запятую
+      return events.connect(user.split(","), res);
     }
   }
 
@@ -329,6 +418,20 @@ describe("AomServerEvents через реальный Server", () => {
     expect(other.body()).not.toContain('total":1');
     mine.destroy();
     other.destroy();
+  });
+
+  it("close(key): ответ клиенту завершается штатно, поток снят со всех ключей", async () => {
+    const client = listen(`${base}/events`, { "x-user": "closed,closed-org" });
+    const res = await client.response;
+    await until(() => events.connections.has("closed-org"));
+    events.send("closed-org", "unread", { total: 9 });
+    const ended = new Promise((resolve) => res.once("end", resolve));
+    events.close("closed-org");
+    await ended;
+    // кадр, записанный до close, дошёл
+    expect(client.body()).toContain('total":9');
+    expect(events.connections.has("closed")).toBe(false);
+    expect(events.connections.has("closed-org")).toBe(false);
   });
 
   it("heartbeat: комментарий ping по таймеру", async () => {
