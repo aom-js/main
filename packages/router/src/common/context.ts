@@ -4,7 +4,7 @@ import { from, throwError } from "rxjs";
 import { concatMap, catchError, takeWhile } from "rxjs/operators";
 
 import * as constants from "../constants";
-import type { HttpContextValues } from "../types";
+import type { HttpContextValues, RoutePreset } from "../types";
 import { LazyValue } from "./lazy";
 import { AomApi } from "./api";
 import type { AomCursor } from "./cursor";
@@ -81,12 +81,14 @@ export class RxContext {
 
   route: AomRoute;
   //
-  constructor(context: HttpContextValues, route: AomRoute) {
+  /** `preset` goes into `state` before any cursor runs: `AomApi.instanceWithHooks` reads `state` first, so a preset class is never created. */
+  constructor(context: HttpContextValues, route: AomRoute, preset: RoutePreset = []) {
     this.values = context;
 
     this.route = route;
 
     this.state = new ClassInstanceMap();
+    for (const [target, instance] of preset) this.state.set(target, instance);
   }
 
   // waiting on someone else's creation: before joining the queue, check whether target

@@ -1,78 +1,23 @@
 import http from "node:http";
-import Stream, { Readable } from "node:stream";
-import { Router, AomRoute, compilePath, lazy, type HTTPMethods } from "@aom-js/router";
+import Stream from "node:stream";
+import { Router, AomRoute, compilePath, type HTTPMethods } from "@aom-js/router";
 
 //
-import {
-  ErrorMessage,
-  NotFoundResponse,
-  ServerErrorResponse,
-  WrongDataResponse,
-} from "../responses";
+import { NotFoundResponse, ServerErrorResponse, WrongDataResponse } from "../responses";
 import { messages, locales } from "../constants";
-import { BODY_OPTIONS_MARKER } from "../decorators/body-options";
 import { type AomServerSettings } from "./types";
 import { I18nizer } from "./i18nizer";
 import { protocolHeaders } from "./protocol-headers";
-import { parseJsonBody, BODY_UNREAD, DEFAULT_BODY_LIMIT, type BodyParseOptions } from "./body";
-
-declare type StringStructures = Record<string, string | string[]>;
-
-// Error code for a third-party exception based on its status: if the package has a ready-made
-// response for that status, use its code; otherwise the generic error code; the exception's own
-// text/stack is never sent to the client.
-const STATUS_ERROR_MESSAGES: Record<number, string> = {
-  400: messages.ERROR_WRONG_DATA,
-  401: messages.ERROR_AUTH_REQUIRED,
-  402: messages.PAYMENT_REQUIRED,
-  403: messages.ERROR_ACCESS_DENY,
-  404: messages.ERROR_NOT_FOUND,
-  409: messages.ERROR_CONFLICT,
-  413: messages.ERROR_PAYLOAD_TOO_LARGE,
-  423: messages.ERROR_DATA_LOCKED,
-  424: messages.ERROR_WRONG_DEPENDENCY,
-  429: messages.ERROR_TOO_MANY_REQUESTS,
-  500: messages.SERVER_ERROR,
-};
-
-// The response for an exception thrown in the route chain. The exception's text/stack is never sent
-// to the client on any branch: what goes out is either a ready-made ErrorMessage, or the error code
-// matching the status, or the generic error code
-function toErrorResponse(err: any): ErrorMessage {
-  let errorResponse: ErrorMessage;
-  if (err instanceof ErrorMessage) {
-    errorResponse = err;
-  } else if (Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599) {
-    errorResponse = new ErrorMessage(
-      STATUS_ERROR_MESSAGES[err.status] ?? messages.ERROR_MESSAGE,
-      err.status,
-    );
-  } else {
-    // This also covers a status outside the HTTP range (e.g. 99999) - calling writeHead
-    // with it would crash the process
-    errorResponse = new ServerErrorResponse(messages.SERVER_ERROR);
-  }
-  // A valid status for the final response is an integer 200..999: 1xx are intermediate
-  // informational responses, not final ones (the client would never get a completion and
-  // would hang until it times out); non-standard 6xx-9xx are still not rejected, same as
-  // before; an ErrorMessage with an invalid status of its own (e.g. from a third-party
-  // middleware) is also replaced with a safe one
-  if (
-    !Number.isInteger(errorResponse.status) ||
-    errorResponse.status < 200 ||
-    errorResponse.status > 999
-  ) {
-    errorResponse = new ServerErrorResponse(messages.SERVER_ERROR);
-  }
-  return errorResponse;
-}
-
-// An answer below 500 is expected (4xx is the client's mistake), and Logger records it with the
-// request, so the server stays silent; a failure goes to console with the exception itself -
-// not to Logger.ENGINE, whose engines receive Logger records
-function logFailure(label: string, err: any, status: number) {
-  if (status >= 500) console.error(label, err);
-}
+import {
+  localizer,
+  logFailure,
+  parseCookies,
+  requestValues,
+  toAnswer,
+  toErrorAnswer,
+  toErrorResponse,
+  type StringStructures,
+} from "./answer";
 
 //
 class RouteMatcher {
@@ -267,19 +212,7 @@ export class Server {
         const query = this.structurizeSearchParams(url.searchParams);
         const headers = this.definedHeadersValues(req.headers);
 
-        // determine the current locale
-        let locale: string | undefined;
-        if (this.i18nizer) {
-          locale = this.i18nizer.defineLocale(headers, query);
-        }
-
-        const localize = (text: string): string => {
-          if (text && locale && this.i18nizer) {
-            return this.i18nizer.localize(text, locale);
-          } else {
-            return text;
-          }
-        };
+        const localize = localizer(this.i18nizer, headers, query);
 
         if (!match) {
           res.writeHead(404, { "Content-Type": "application/json" });
@@ -288,65 +221,22 @@ export class Server {
         }
 
         try {
-          const result = await match.route.apply({
-            req,
-            res,
-            ctx: { req, res },
-            // The body is read no earlier than the first @Body in the route chain:
-            // before access checks run, the stream isn't touched at all, and a route that doesn't
-            // need the body never reads it. Limit resolution order: route marker (@BodyOptions) ->
-            // server setting -> package default
-            body: lazy(async () => {
-              const markerOptions: BodyParseOptions | undefined =
-                match.route.markers[BODY_OPTIONS_MARKER];
-              const limit = markerOptions?.limit ?? settings.bodyLimit ?? DEFAULT_BODY_LIMIT;
-              try {
-                return await parseJsonBody(req, { limit });
-              } catch (err: any) {
-                // The stream started being read and was aborted halfway through: on a keep-alive
-                // connection, the unread remainder of the body would be parsed as the start of the
-                // next request - the connection must close along with the response. A rejection
-                // before the first read (by Content-Length or by a foreign content-type) doesn't
-                // need this - the runtime drains the body on its own
-                if (err?.[BODY_UNREAD] && !res.headersSent) {
-                  res.setHeader("Connection", "close");
-                }
-                throw err;
-              }
-            }),
-            headers,
-            query,
-            params: match.params,
-            cookies: this.parseCookies(req),
-            session: {},
-            files: {},
-          });
+          const values = requestValues(
+            match.route,
+            { req, res },
+            { headers, query, params: match.params },
+            settings.bodyLimit,
+          );
+          const { status, body } = toAnswer(await match.route.apply(values), res, localize);
 
-          if (typeof result === "string") {
-            // The default type is text/plain, not text/html: a string returned by a
-            // handler often carries user input, and text/html would make the browser execute it as
-            // markup (reflected XSS). Explicit HTML works the same way as for streams below: the
-            // handler sets Content-Type itself via res.setHeader before return, and then we don't
-            // overwrite it here (writeHead with a key in the headers object takes priority over an
-            // already-set setHeader)
-            if (!res.getHeader("Content-Type")) {
-              res.setHeader("Content-Type", "text/plain; charset=utf-8");
-            }
-            res.writeHead(200);
-            res.end(localize(result));
-          } else if (result instanceof Readable) {
-            // Specifically Readable (not any Stream): pipeline() expects a Readable as its source,
-            // and every real stream response in the package is a readable source (files,
-            // Readable.from, custom ones). The default type for a stream applies only if the
-            // handler didn't set its own; setHeader doesn't send headers immediately, unlike
-            // writeHead
-            if (!res.getHeader("Content-Type")) {
-              res.setHeader("Content-Type", "application/octet-stream");
-            }
+          if (typeof body === "string") {
+            res.writeHead(status);
+            res.end(body);
+          } else {
             // pipeline (unlike pipe) destroys the source itself on error or when the client aborts
             // the connection - otherwise an interrupted download would leave the source (file,
             // socket) hanging open
-            Stream.pipeline(result, res, (streamErr) => {
+            Stream.pipeline(body, res, (streamErr) => {
               if (!streamErr) return;
               // the client closed the connection itself (an SSE client leaving, an aborted
               // download): pipeline has already destroyed both ends, it's not a server error
@@ -365,15 +255,6 @@ export class Server {
                 res.end(localize(JSON.stringify(new ServerErrorResponse(messages.SERVER_ERROR))));
               }
             });
-          } else {
-            let status = 200;
-            if (result instanceof ErrorMessage) {
-              status = result.status;
-            } else if (result instanceof Error) {
-              status = 500;
-            }
-            res.writeHead(status, { "Content-Type": "application/json" });
-            res.end(localize(JSON.stringify(result)));
           }
         } catch (err: any) {
           const errorResponse = toErrorResponse(err);
@@ -393,24 +274,9 @@ export class Server {
             res.destroy();
             return;
           }
-          try {
-            // Serialization/localization happens before writeHead: otherwise, by the time it fails
-            // on non-serializable data (BigInt, cycles), the headers would already be sent and
-            // falling back to 500 wouldn't be possible anymore
-            const payload = localize(JSON.stringify(errorResponse));
-            res.writeHead(errorResponse.status, { "Content-Type": "application/json" });
-            res.end(payload);
-          } catch (writeErr) {
-            // Non-serializable data (BigInt, cycles) or a race on headersSent - fall back to a
-            // safe response
-            console.error("Response write error:", writeErr);
-            if (res.headersSent) {
-              res.destroy();
-            } else {
-              res.writeHead(500, { "Content-Type": "application/json" });
-              res.end(localize(JSON.stringify(new ServerErrorResponse(messages.SERVER_ERROR))));
-            }
-          }
+          const { status, body } = toErrorAnswer(errorResponse, res, localize);
+          res.writeHead(status);
+          res.end(body);
         }
       } catch (err: any) {
         // A safety net for errors outside the normal request logic (e.g. URL parsing) - without it,
@@ -459,7 +325,7 @@ export class Server {
           query,
           headers,
           params: match.params,
-          cookies: this.parseCookies(req),
+          cookies: parseCookies(req),
           session: {},
           files: {},
         });
@@ -536,28 +402,5 @@ export class Server {
       }
     }
     return result;
-  }
-
-  private parseCookies(req: http.IncomingMessage): Record<string, string> {
-    const cookies: Record<string, string> = {};
-    const cookieHeader = req.headers.cookie;
-
-    if (cookieHeader) {
-      cookieHeader.split(";").forEach((cookie) => {
-        // the value may itself contain '=' (base64 tokens): split on the first one only
-        const at = cookie.indexOf("=");
-        const name = cookie.slice(0, at).trim();
-        const value = cookie.slice(at + 1).trim();
-        if (at <= 0 || !name || !value) return;
-        try {
-          cookies[name] = decodeURIComponent(value);
-        } catch {
-          // malformed %-encoding is kept as sent rather than failing the request
-          cookies[name] = value;
-        }
-      });
-    }
-
-    return cookies;
   }
 }

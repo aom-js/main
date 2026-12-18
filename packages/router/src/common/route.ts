@@ -2,7 +2,7 @@ import { resolve, join } from "node:path";
 
 import type { HTTPMethods } from "./types";
 
-import type { HttpContextValues } from "../types";
+import type { HttpContextValues, RouteApplyOptions } from "../types";
 import type { Router } from "../classes";
 import { AomCursor, type AomCursorJSON } from "./cursor";
 import type { AomEndpoint } from "./api";
@@ -151,12 +151,13 @@ export class AomRoute {
   }
 
   /**
-   * Executes this route for one request: creates a fresh `RxContext` (empty `state`,
-   * `pending`, `inflight`) and runs `this.cursors` through it. This is what `Server`
-   * from `@aom-js/api` calls after matching a request to a route.
+   * Executes this route for one request: creates a fresh `RxContext` (`state` holds only
+   * `options.preset`; `pending` and `inflight` are empty) and runs `this.cursors` through it.
+   * This is what `Server` from `@aom-js/api` calls after matching a request to a route.
    *
    * @param context - request-scoped values (`ctx`/`req`/`res`/`body`/`query`/...);
    *   fields may be plain values or `lazy(...)` wrappers, see {@link lazy}
+   * @param options - `preset`: ready instances for this run, see {@link RoutePreset}
    * @returns whatever the first cursor that returns a non-`undefined` value produced;
    *   `undefined` if every cursor returned `undefined`
    * @throws {Error} whatever a cursor threw or returned as an `Error` instance
@@ -173,8 +174,8 @@ export class AomRoute {
    * });
    * ```
    */
-  apply(context: HttpContextValues): any {
-    return new RxContext(context, this).run(this.cursors);
+  apply(context: HttpContextValues, options?: RouteApplyOptions): any {
+    return new RxContext(context, this, options?.preset).run(this.cursors);
   }
 
   /**

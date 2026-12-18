@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import net from "node:net";
 import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
@@ -228,6 +228,11 @@ class TestApi {
   static async emBigintData() {
     // несериализуемые data - JSON.stringify бросает уже внутри catch
     throw new ErrorMessage("bad data", 400, { n: 1n });
+  }
+
+  @Get("/bigint-result")
+  static async bigintResult() {
+    return { n: 1n };
   }
 
   @Get("/infinite-stream")
@@ -508,6 +513,12 @@ describe("Server: HTTP-конвейер", () => {
       expect(body.message).toBe("AOM_API:SERVER_ERROR");
     });
 
+    it("успешный результат с BigInt -> 500 с кодом, а не обрыв соединения", async () => {
+      const response = await fetch(`${base}/bigint-result`);
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ message: "AOM_API:SERVER_ERROR", status: 500 });
+    });
+
     it("ErrorMessage с несериализуемыми data (BigInt) -> 500, а не падение процесса", async () => {
       const res = await fetch(`${base}/em-bigint-data`);
       const body = await res.json();
@@ -784,6 +795,7 @@ let interceptedStatus: number | undefined;
 // см. https://aom.js.org/cookbook/lazy-body-and-limits/#порядок-решает--важнейшая-оговорка: билдер тела, поставленный
 // в @Before раньше проверки доступа, снова читает тело первым
 let wrongOrderBodyRead = false;
+let lateBodyError: unknown;
 
 @Controller()
 class BodyLimitApi {
@@ -808,6 +820,18 @@ class BodyLimitApi {
 
   @Middleware()
   static async ReadBody(@Body() _body: any) {}
+
+  // шаг, который дошёл до тела, когда клиента уже нет
+  @Middleware()
+  static async Late(@Ctx() ctx: HttpCtx, @Run() next: (...h: HandlerFunction[]) => Promise<unknown>) {
+    await new Promise((resolve) => ctx.req.once("close", resolve));
+    lateBodyError = await next(BodyLimitApi.ReadBody).catch((err) => err);
+    throw lateBodyError;
+  }
+
+  @Post("/late")
+  @Before(BodyLimitApi.Late)
+  static async late() {}
 
   @Post("/guarded")
   @Before(BodyLimitApi.Guard)
@@ -902,6 +926,19 @@ describe("Server: ленивое чтение тела и лимит разме�
     expect(out).toMatch(/^HTTP\/1\.1 401 /);
     // до @Body исполнение не дошло - тело никто не просил и не читал
     expect(guardedBodyRead).toBe(false);
+  });
+
+  it("клиент ушёл до чтения тела: ошибка чтения, а не вечное ожидание, сервер жив", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const head = `POST /late HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n`;
+      await rawRequest(port, `${head}Content-Length: 100\r\n\r\n{`, 50);
+      await vi.waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1));
+      expect(String(lateBodyError)).toContain("closed before");
+      expect((await fetch(`${base}/ping`)).status).toBe(200);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it("413 по заявленному Content-Length: поток не читался, keep-alive соединение живо", async () => {

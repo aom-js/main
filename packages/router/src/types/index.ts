@@ -1,5 +1,17 @@
+import type { ClassConstructor } from "@aom-js/core";
 import { HandlerFunction } from "../common/types";
 import { Lazy } from "../common/lazy";
+
+/**
+ * Ready instances put into the request state before the first step: `\@This(Class)` and
+ * `\@State(Class)` get the given object, and neither the constructor nor the `\@OnInstance` hooks of
+ * the class run for it. The class's own steps in the chain still run. The key is matched exactly:
+ * an object preset for a parent class is not used for its descendant.
+ */
+export declare type RoutePreset = Array<[ClassConstructor<object>, object]>;
+
+/** Second argument of `AomRoute.apply`. */
+export declare type RouteApplyOptions = { preset?: RoutePreset };
 
 /** Type of the function `\@Run()` injects — runs extra cursors and returns whatever the chain resolves to. */
 export declare type RunFunction = (...middlewares: HandlerFunction[]) => Promise<any>;
