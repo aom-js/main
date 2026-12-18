@@ -1,13 +1,16 @@
 // Выпуск всех пакетов ядра одной версией — корневой из package.json (https://aom.js.org/publishing/).
 // `--dry-run` — всё то же без публикации и метки git: проверить сборку и состав пакетов.
+// `--if-needed` — версия уже выпущена: не ошибка, а «выпускать нечего» (`bun release:git`, его зовёт .github/workflows/release.yml).
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const packages = require("./packages");
 const { staleWorkspaces } = require("./lock-versions");
 const { version } = require("../package.json");
 
 const dryRun = process.argv.includes("--dry-run");
+const ifNeeded = process.argv.includes("--if-needed");
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
 const out = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const nameOf = (dir) => `@aom-js/${path.basename(dir)}`;
@@ -25,7 +28,12 @@ const published = (dir) => {
   }
 };
 const pending = packages.filter((dir) => !published(dir));
-if (!pending.length) throw new Error(`${version} уже выпущена у всех пакетов: поднимите версию в package.json`);
+if (!pending.length) {
+  const message = `${version} уже выпущена у всех пакетов`;
+  if (!ifNeeded) throw new Error(`${message}: поднимите версию в package.json`);
+  console.log(`${message}: выпускать нечего`);
+  process.exit(0);
+}
 
 const stale = staleWorkspaces(fs.readFileSync(path.join(__dirname, "../bun.lock"), "utf8"), version);
 if (stale.length) {
@@ -37,6 +45,8 @@ if (stale.length) {
 
 run("bunx", ["vitest", "run"]);
 run("bun", ["run", "build"]);
+run("bunx", ["tsc", "-p", "tsconfig.json", "--noEmit"]);
+run("node", ["scripts/lint-ratchet.js"]);
 
 // зависимости — раньше зависящих: пока идёт выпуск, у опубликованного пакета уже есть его зависимости
 const order = [];
@@ -50,15 +60,17 @@ const visit = (dir) => {
 };
 pending.forEach(visit);
 
-const tag = version.includes("-") ? "next" : "latest";
-for (const dir of order.filter((dir) => pending.includes(dir))) {
-  console.log(`\n${nameOf(dir)}@${version} → npm (${tag})`);
-  // `bun publish --dry-run` требует входа в npm, а pack собирает тот же архив без него
-  if (dryRun) run("bun", ["pm", "pack", "--dry-run"], dir);
-  else run("bun", ["publish", "--access", "public", "--tag", tag], dir);
-}
+// метка — до публикации: если она уже стоит на другом коммите, git откажет, и одна версия не выйдет из двух
+if (!dryRun) run("git", ["push", "origin", `HEAD:refs/tags/v${version}`]);
 
-if (!dryRun) {
-  run("git", ["tag", `v${version}`]);
-  console.log(`\nметка v${version} создана; отправить: git push origin v${version}`);
+// без `--tag` npm ставит latest и сам откажет, если в npm уже есть версия выше
+const tag = version.includes("-") ? ["--tag", "next"] : [];
+const archives = fs.mkdtempSync(path.join(os.tmpdir(), "aom-release-"));
+for (const dir of order.filter((dir) => pending.includes(dir))) {
+  console.log(`\n${nameOf(dir)}@${version} → npm`);
+  // архив собирает bun: он заменяет `workspace:*` на версию; отправляет npm: только он входит без токена
+  run("bun", ["pm", "pack", "--quiet", "--destination", archives], dir);
+  const archive = path.join(archives, `aom-js-${path.basename(dir)}-${version}.tgz`);
+  run("npm", ["publish", archive, "--access", "public", ...tag, ...(dryRun ? ["--dry-run"] : [])]);
 }
+fs.rmSync(archives, { recursive: true });

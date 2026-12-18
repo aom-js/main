@@ -9,7 +9,8 @@
   "files": [
     "./dist/cjs",
     "./dist/mjs",
-    "./dist/types"
+    "./dist/types",
+    "./readme.md"
   ],
   "exports": {
     ".": {
