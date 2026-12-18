@@ -59,7 +59,7 @@ export class RpcError extends ErrorMessage {
   }
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
@@ -89,18 +89,15 @@ export function readMessage(body: unknown, headers: Headers): RpcMessage {
     [meta[VERSION_KEY] ?? MCP_HANDSHAKE_VERSION, inHeader ?? MCP_HANDSHAKE_VERSION].some(
       (version) => version !== MCP_HANDSHAKE_VERSION,
     );
-  // a notification gets no answer in either revision, so it is not checked further
-  if (id !== undefined && isModern) checkModern(id, method, params, meta, headers);
+  if (isModern) {
+    checkVersion(id, meta, headers);
+    // what else a request must carry is not asked of a notification: nobody reads it
+    if (id !== undefined) checkRequest(id, method, params, meta, headers);
+  }
   return { id, method, params, isModern };
 }
 
-function checkModern(
-  id: MessageId,
-  method: string,
-  params: Record<string, unknown>,
-  meta: Record<string, unknown>,
-  headers: Headers,
-) {
+function checkVersion(id: MessageId | undefined, meta: Record<string, unknown>, headers: Headers) {
   const inHeader = headers["mcp-protocol-version"];
   const requested = meta[VERSION_KEY] ?? inHeader;
   if (meta[VERSION_KEY] !== undefined) {
@@ -111,6 +108,15 @@ function checkModern(
     const text = "Unsupported protocol version";
     throw new RpcError(400, RpcCode.UnsupportedVersion, text, id, { supported, requested });
   }
+}
+
+function checkRequest(
+  id: MessageId,
+  method: string,
+  params: Record<string, unknown>,
+  meta: Record<string, unknown>,
+  headers: Headers,
+) {
   if (meta[VERSION_KEY] === undefined || !isObject(meta[CAPABILITIES_KEY])) {
     const text = `\`_meta\` must carry ${VERSION_KEY} and ${CAPABILITIES_KEY}`;
     throw new RpcError(400, RpcCode.InvalidParams, text, id);
@@ -124,7 +130,7 @@ function compare(
   name: string,
   header: string | string[] | undefined,
   value: unknown,
-  id: MessageId,
+  id?: MessageId,
 ) {
   const [, encoded] = /^=\?base64\?(.*)\?=$/.exec(String(header)) ?? [];
   const given = encoded === undefined ? header : Buffer.from(encoded, "base64").toString("utf8");

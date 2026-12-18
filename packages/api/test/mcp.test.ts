@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   Before,
+  Body,
   Bridge,
   Controller,
   Description,
@@ -202,13 +203,14 @@ class Mcp extends BaseMcpController {
   static readonly pageSize: number = 3;
 
   static async identify({ headers }: HttpCtx["req"]): Promise<AppCaller> {
+    if (headers.authorization === "Bearer admin") return { id: "admin" };
     if (headers.authorization !== "Bearer good") throw new AuthRequiredResponse("APP:WRONG_TOKEN");
     const user = Object.assign(new User(), { name: "bot" });
     return { id: "bot", preset: [[User, user]], headers: { "X-From": "mcp" } };
   }
 
-  static async visible({ settings }: McpTool) {
-    return !settings.hidden;
+  static async visible({ settings }: McpTool, { id }: AppCaller) {
+    return !settings.hidden || id === "admin";
   }
 }
 
@@ -470,6 +472,19 @@ describe("api: карта инструментов MCP", () => {
     }
     expect(new McpTools([build(Shared)]).list.map(({ name }) => name)).toEqual(["Shared_B"]);
   });
+
+  it("эндпоинт, подключённый декоратором класса, — тоже инструмент", () => {
+    @Controller()
+    class Data {
+      @Nextpoint()
+      @MCPPoint()
+      static async Page() {}
+    }
+    @Controller()
+    @Get("/list", Data.Page)
+    class Lists {}
+    expect(new McpTools([build(Lists)]).list.map(({ name }) => name)).toEqual(["Data_Page"]);
+  });
 });
 
 describe("api: вызов инструмента", () => {
@@ -499,6 +514,51 @@ describe("api: вызов инструмента", () => {
       ],
     });
     expect(run).toEqual([]);
+  });
+
+  it("лишнее поле вложенного объекта — тоже отказ, с путём до поля", async () => {
+    const lines = [{ title: "a", parts: [{ title: "b", color: "red" }] }];
+    const { isError, content } = await tools.call("new_order", { customer: "c", lines }, caller);
+    expect(isError).toBe(true);
+    expect(JSON.parse(content[0].text).data).toEqual([
+      { property: "lines.0.parts.0.color", message: "AOM_API:MCP_ARGUMENT_UNKNOWN" },
+    ]);
+  });
+
+  it("вложенное: пустое значение по anyOf проверяется, составная и открытая схемы — нет", async () => {
+    const line = { type: "object" as const, properties: { title: { type: "string" as const } } };
+    @Controller()
+    class Loose {
+      @Post("/")
+      @RequestBody({
+        schema: {
+          type: "object",
+          required: ["tags"],
+          additionalProperties: true,
+          properties: {
+            tags: { type: "array", items: { type: "string" }, default: [] },
+            maybe: { anyOf: [line, { type: "null" }] },
+            mixed: { ...line, allOf: [{ type: "object" }] },
+            open: { ...line, additionalProperties: true },
+          },
+        },
+      })
+      @MCPPoint()
+      static async Make(@Body() body: { tags: string[] }) {
+        body.tags.push("x");
+        return body;
+      }
+    }
+    const map = new McpTools([build(Loose)]);
+    const more = { title: "a", more: 1 };
+    const good = { maybe: null, mixed: more, open: more, other: 1 };
+    for (const tags of [["x"], ["x"]]) {
+      // the default of one call must not carry over to the next
+      const { structuredContent } = await map.call("Loose_Make", good, {});
+      expect(structuredContent).toEqual({ ...good, tags });
+    }
+    const { content } = await map.call("Loose_Make", { maybe: more }, {});
+    expect(JSON.parse(content[0].text).data).toMatchObject([{ property: "maybe.more" }]);
   });
 
   it("тело проверяет сам маршрут", async () => {
@@ -576,6 +636,21 @@ describe("api: протокол MCP", () => {
       expect(body.error).toEqual({ code: -32602, message: `Unknown tool: ${name}` });
     }
     expect(run).toEqual([]);
+  });
+
+  it("видимость зависит от того, кто вызывает", async () => {
+    const admin = { authorization: "Bearer admin" };
+    const cursor = Buffer.from("shop__Orders_Export").toString("base64url");
+    const namesFor = async (headers = {}) => {
+      const { body } = await modern("tools/list", { cursor }, headers);
+      return body.result.tools.map(({ name }: McpTool) => name);
+    };
+    expect(await namesFor()).toEqual(["brief"]);
+    expect(await namesFor(admin)).toEqual(["shop__Orders_Secret", "brief"]);
+
+    const { body } = await modern("tools/call", { name: "shop__Orders_Secret" }, admin);
+    expect(body.result.structuredContent).toEqual({});
+    expect(run).toEqual(["secret"]);
   });
 
   it("перечень выдаётся страницами без скрытых; чужая метка — ошибка", async () => {
@@ -660,6 +735,13 @@ describe("api: протокол MCP", () => {
   it("уведомление — 202 без тела", async () => {
     const answer = await post({ jsonrpc: "2.0", method: "notifications/initialized" });
     expect(answer).toEqual({ status: 202, body: undefined });
+
+    const unknown = await post(
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      { "mcp-protocol-version": "1900-01-01" },
+    );
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.code).toBe(-32022);
   });
 
   it("без пропуска — 401 раньше разбора тела; чужая страница — 403", async () => {

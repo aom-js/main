@@ -19,6 +19,7 @@ import {
 import { messages } from "../constants";
 import { type McpCaller, type McpTool, type McpTools } from "../mcp/tools";
 import {
+  isObject,
   MCP_HANDSHAKE_VERSION,
   MCP_VERSION,
   readMessage,
@@ -222,7 +223,7 @@ export class BaseMcpController {
 
   private static async callTool({ id, params, isModern }: RpcMessage, caller: McpCaller) {
     const { name, arguments: args = {} } = params;
-    if (typeof args !== "object" || args === null || Array.isArray(args)) {
+    if (!isObject(args)) {
       throw new RpcError(200, RpcCode.InvalidParams, "`arguments` must be an object", id);
     }
     const tool = this.tools.get(name as string);
@@ -231,17 +232,14 @@ export class BaseMcpController {
     }
     const { structuredContent, ...result } = await this.tools.call(
       tool.name,
-      args as Record<string, unknown>,
+      args,
       // what `identify` returned is what these tools were declared for
       caller as never,
     );
-    const isShown = structuredContent !== undefined && (isModern || isRecord(structuredContent));
+    const isShown = structuredContent !== undefined && (isModern || isObject(structuredContent));
     return isShown ? { ...result, structuredContent } : result;
   }
 }
-
-const isRecord = (value: unknown) =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The older revision knows only objects as structured results. */
 function describe(tool: McpTool, isModern: boolean) {

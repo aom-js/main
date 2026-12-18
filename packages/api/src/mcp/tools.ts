@@ -12,6 +12,7 @@ import {
 } from "../responses";
 import { logFailure, toErrorResponse } from "../server/answer";
 import { invoke, type InvokeCall } from "../server/invoke";
+import { isObject } from "./protocol";
 
 /** A JSON Schema 2020-12 object; keywords the package itself reads are typed. */
 export declare interface McpSchema {
@@ -20,6 +21,8 @@ export declare interface McpSchema {
   properties?: Schemas;
   required?: string[];
   additionalProperties?: unknown;
+  items?: McpSchema;
+  anyOf?: McpSchema[];
   default?: unknown;
   $ref?: string;
   $defs?: Schemas;
@@ -76,7 +79,7 @@ export declare interface McpResult {
 }
 
 declare type Arguments = Record<string, unknown>;
-declare type Place = { from: "params" | "query" | "body"; key: string };
+declare type Place = { from: "params" | "query" | "body"; key: string; schema?: McpSchema };
 declare type Run<C> = (args: Arguments, caller: C) => Promise<McpResult>;
 declare type Schemas = Record<string, McpSchema>;
 declare type Content = Record<string, { schema?: McpSchema }>;
@@ -201,7 +204,7 @@ export class McpTools<C extends McpCaller = McpCaller> {
       if (taken && taken.from !== place.from) {
         throw fail(`"${name}" is both in ${taken.from} and in ${place.from}`);
       }
-      places.set(name, place);
+      places.set(name, { ...place, schema });
       properties[name] = schema;
       if (!isRequired) return;
       // the route itself may refuse a request without the field, so the default is sent for the model
@@ -258,7 +261,11 @@ export class McpTools<C extends McpCaller = McpCaller> {
     };
 
     this.add(tool, async (args, { preset, headers }) => {
-      const call = { ...spread({ ...defaults, ...args }, places, open), preset, headers };
+      const call = {
+        ...spread({ ...structuredClone(defaults), ...args }, places, schemas, open),
+        preset,
+        headers,
+      };
       if (!requestBody) delete call.body;
       return answerOf(route, call, tool.outputSchema);
     });
@@ -277,16 +284,44 @@ function refuse(issues: ErrorIssue[]) {
   if (issues.length) throw new WrongDataResponse(messages.ERROR_WRONG_DATA, issues);
 }
 
+// where a schema is put together from parts, its own `properties` are not the whole list
+const PARTS = ["allOf", "anyOf", "oneOf", "patternProperties"];
+
+/** Paths of fields inside `value` that its schema doesn't have: the route would drop them without a word. */
+function extraIn(
+  value: unknown,
+  declared: McpSchema | undefined,
+  schemas: Schemas,
+  at: string,
+): string[] {
+  // `anyOf` of a schema and `null` is how a nullable component is written
+  const variants = declared?.anyOf?.filter(({ type }) => type !== "null") ?? [];
+  const schema = resolve(variants.length === 1 ? variants[0] : declared, schemas);
+  if (!schema) return [];
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => extraIn(item, schema.items, schemas, `${at}.${index}`));
+  }
+  const { properties, additionalProperties } = schema;
+  if (!isObject(value) || !properties || additionalProperties) return [];
+  if (PARTS.some((keyword) => schema[keyword])) return [];
+  return Object.entries(value).flatMap(([key, inner]) => {
+    const name = `${at}.${key}`;
+    return Object.hasOwn(properties, key) ? extraIn(inner, properties[key], schemas, name) : [name];
+  });
+}
+
 /** Puts arguments back where the route reads them; a field with no place is refused, not dropped. */
-function spread(args: Arguments, places: Map<string, Place>, open: boolean) {
+function spread(args: Arguments, places: Map<string, Place>, schemas: Schemas, open: boolean) {
   const given = { params: new Map(), query: new Map(), body: new Map<string, unknown>() };
   const issues: ErrorIssue[] = [];
   Object.entries(args).forEach(([property, value]) => {
-    const place = places.get(property) ?? (open ? { from: "body", key: property } : undefined);
+    const place: Place | undefined =
+      places.get(property) ?? (open ? { from: "body", key: property } : undefined);
     if (!place) {
       issues.push(...unknownOf([property]));
     } else if (place.from === "body") {
       given.body.set(place.key, value);
+      issues.push(...unknownOf(extraIn(value, place.schema, schemas, property)));
     } else if (value !== null && value !== undefined) {
       // an address carries only text
       const isPlain = [value].flat().every((item) => typeof item !== "object");

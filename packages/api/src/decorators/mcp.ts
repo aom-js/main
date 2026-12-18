@@ -58,11 +58,13 @@ export function MCPPoint(first?: string | McpSettings, second?: McpSettings): Me
   class McpMarker {
     @Marker()
     static Mark(route: AomRoute, cursor: AomCursor): void {
-      if (!cursor.$.element.isEndpoint) {
+      const isHere = cursor.via === AomViaKind.Endpoint;
+      // a method connected by a class decorator, `@Get(path, Class.method)`, is an endpoint only here
+      if (!isHere && !cursor.$.element.isEndpoint) {
         throw new Error(`@MCPPoint: ${cursor.$.toString()} is not an HTTP endpoint`);
       }
       // the same method may stand in another route as a @Next step: that route is not the tool
-      if (cursor.via === AomViaKind.Endpoint && route.method !== "sockets") {
+      if (isHere && route.method !== "sockets") {
         route.markers[MCP_POINT_MARKER] = mark;
       }
     }
