@@ -287,7 +287,7 @@ function refuse(issues: ErrorIssue[]) {
 // where a schema is put together from parts, its own `properties` are not the whole list
 const PARTS = ["allOf", "anyOf", "oneOf", "patternProperties"];
 
-/** Paths of fields inside `value` that its schema doesn't have: the route would drop them without a word. */
+/** Paths of fields inside `value` that its schema doesn't have: validation in the route drops them without a word. */
 function extraIn(
   value: unknown,
   declared: McpSchema | undefined,
@@ -299,8 +299,12 @@ function extraIn(
   const schema = resolve(variants.length === 1 ? variants[0] : declared, schemas);
   if (!schema) return [];
   if (Array.isArray(value)) {
-    return value.flatMap((item, index) => extraIn(item, schema.items, schemas, `${at}.${index}`));
+    return value.flatMap((item, index) =>
+      extraIn(item, schema.items ?? schema, schemas, `${at}.${index}`),
+    );
   }
+  // the route checks a single object given for a list by the rules of its items
+  if (schema.items && isObject(value)) return extraIn(value, schema.items, schemas, at);
   const { properties, additionalProperties } = schema;
   if (!isObject(value) || !properties || additionalProperties) return [];
   if (PARTS.some((keyword) => schema[keyword])) return [];

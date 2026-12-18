@@ -23,7 +23,8 @@ export declare interface McpMark {
 /**
  * Endpoint decorator: offers the route to language models as an MCP tool. The mark alone opens
  * nothing: `McpTools` builds tools from marked routes, `BaseMcpController` serves them, and a call
- * goes through the whole chain of the route with all its checks.
+ * goes through the whole chain of the route with all its checks. A `\@Nextpoint` method becomes a
+ * tool only where it is connected as an endpoint: `\@Get(path, Class.method)` on a class.
  *
  * @param name - tool name, `[a-zA-Z0-9_-]{1,64}`; by default `Class_Method` with the prefix of
  * the module (see `McpSource.prefix`)
@@ -58,13 +59,14 @@ export function MCPPoint(first?: string | McpSettings, second?: McpSettings): Me
   class McpMarker {
     @Marker()
     static Mark(route: AomRoute, cursor: AomCursor): void {
-      const isHere = cursor.via === AomViaKind.Endpoint;
-      // a method connected by a class decorator, `@Get(path, Class.method)`, is an endpoint only here
-      if (!isHere && !cursor.$.element.isEndpoint) {
+      const { isEndpoint, isNextpoint } = cursor.$.element;
+      const isHere = cursor.via === AomViaKind.Endpoint && route.method !== "sockets";
+      // a nextpoint connected by a class decorator, `@Get(path, Class.method)`, is an endpoint only there
+      if (!isHere && !isEndpoint && !isNextpoint) {
         throw new Error(`@MCPPoint: ${cursor.$.toString()} is not an HTTP endpoint`);
       }
       // the same method may stand in another route as a @Next step: that route is not the tool
-      if (isHere && route.method !== "sockets") {
+      if (isHere) {
         route.markers[MCP_POINT_MARKER] = mark;
       }
     }

@@ -25,6 +25,7 @@ import {
   Router,
   This,
   Title,
+  WebSocketPoint,
 } from "@aom-js/router";
 import type { ClassType } from "@aom-js/core";
 import { ComponentSchema, PropertySchema } from "@aom-js/schemer";
@@ -460,6 +461,14 @@ describe("api: карта инструментов MCP", () => {
     expect(() => build(Misplaced)).toThrow("Misplaced_Step is not an HTTP endpoint");
 
     @Controller()
+    class Live {
+      @WebSocketPoint("/live")
+      @MCPPoint()
+      static async Stream() {}
+    }
+    expect(() => build(Live)).toThrow("Live_Stream is not an HTTP endpoint");
+
+    @Controller()
     class Shared {
       @Get("/shared")
       @Nextpoint()
@@ -482,7 +491,11 @@ describe("api: карта инструментов MCP", () => {
     }
     @Controller()
     @Get("/list", Data.Page)
-    class Lists {}
+    class Lists {
+      @Get("/other")
+      @Next(Data.Page)
+      static async Other() {}
+    }
     expect(new McpTools([build(Lists)]).list.map(({ name }) => name)).toEqual(["Data_Page"]);
   });
 });
@@ -523,6 +536,12 @@ describe("api: вызов инструмента", () => {
     expect(JSON.parse(content[0].text).data).toEqual([
       { property: "lines.0.parts.0.color", message: "AOM_API:MCP_ARGUMENT_UNKNOWN" },
     ]);
+
+    // the route takes one object where a list is declared, so the same check applies to it
+    const single = { customer: "c", lines: { title: "a", color: "red" } };
+    const refused = await tools.call("new_order", single, caller);
+    expect(refused.isError).toBe(true);
+    expect(JSON.parse(refused.content[0].text).data).toMatchObject([{ property: "lines.color" }]);
   });
 
   it("вложенное: пустое значение по anyOf проверяется, составная и открытая схемы — нет", async () => {
@@ -742,6 +761,14 @@ describe("api: протокол MCP", () => {
     );
     expect(unknown.status).toBe(400);
     expect(unknown.body.error.code).toBe(-32022);
+
+    const current = { "mcp-protocol-version": MCP_VERSION };
+    const cancelled = { jsonrpc: "2.0", method: "notifications/cancelled" };
+    expect((await post(cancelled, current)).status).toBe(202);
+    const old = { "io.modelcontextprotocol/protocolVersion": MCP_HANDSHAKE_VERSION };
+    const differs = await post({ ...cancelled, params: { _meta: old } }, current);
+    expect(differs.status).toBe(400);
+    expect(differs.body.error.code).toBe(-32020);
   });
 
   it("без пропуска — 401 раньше разбора тела; чужая страница — 403", async () => {
