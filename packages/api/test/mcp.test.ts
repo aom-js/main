@@ -127,7 +127,7 @@ class Orders {
     schema: { type: "array", items: { type: "string" } },
   })
   @Responses({ status: 200, schema: OrderView, description: "ok" })
-  @MCPPoint({ subject: "orderId" })
+  @MCPPoint({ subject: "orderId", name: "lines" })
   static async Lines(
     @This(OrderID) { value }: OrderID,
     @This(PagerQuery) { query }: PagerQuery,
@@ -141,7 +141,7 @@ class Orders {
   @Post("/")
   @Before(NewOrderBody.Body)
   @Responses({ status: 200, schema: OrderView, description: "ok" })
-  @MCPPoint("new_order")
+  @MCPPoint({ toolName: "new_order", changes: true })
   static async Create(@This(NewOrderBody) { body }: NewOrderBody, @This(User) user: User) {
     return { seen: body, user: user.name };
   }
@@ -317,7 +317,7 @@ describe("api: карта инструментов MCP", () => {
     expect(tool).toMatchObject({
       title: "Order lines",
       description: "Lines of one order",
-      settings: { subject: "orderId" },
+      settings: { subject: "orderId", name: "lines" },
       inputSchema: {
         type: "object",
         properties: {
@@ -331,6 +331,8 @@ describe("api: карта инструментов MCP", () => {
       outputSchema: { type: "object", required: ["seen", "user"] },
     });
     expect(tool.route!.endpoint.$.toString()).toBe("Orders_Lines");
+    // toolName is taken out of the only argument, the rest is the settings
+    expect(tools.get("new_order")!.settings).toEqual({ changes: true });
   });
 
   it("тело раскрыто в поля, вложенные компоненты — в $defs самой схемы", () => {
@@ -396,7 +398,7 @@ describe("api: карта инструментов MCP", () => {
     @Controller()
     class BadName {
       @Get("/")
-      @MCPPoint("with space")
+      @MCPPoint({ toolName: "with space" })
       static async A() {}
     }
     expect(() => new McpTools([build(BadName)])).toThrow('"with space"');
@@ -404,11 +406,11 @@ describe("api: карта инструментов MCP", () => {
     @Controller()
     class Twice {
       @Get("/a")
-      @MCPPoint("same")
+      @MCPPoint({ toolName: "same" })
       static async A() {}
 
       @Get("/b")
-      @MCPPoint("same")
+      @MCPPoint({ toolName: "same" })
       static async B() {}
     }
     expect(() => new McpTools([build(Twice)])).toThrow("two tools");
