@@ -13,10 +13,10 @@ export const MCP_POINT_MARKER = "aom:mcpPoint";
 /** The application's own settings of a tool: kept and handed back by the package, never interpreted. */
 export declare type McpSettings = Record<string, unknown>;
 
-/** The only argument of {@link MCPPoint}: `name` is for the package, the other fields are {@link McpSettings}. */
+/** The only argument of {@link MCPPoint}: `toolName` is for the package, the other fields are {@link McpSettings}. */
 export declare interface McpPointOptions extends McpSettings {
   /** Tool name, `[a-zA-Z0-9_-]{1,64}`; by default `Class_Method` with the prefix of the module (see `McpSource.prefix`). */
-  name?: string;
+  toolName?: string;
 }
 
 /** What {@link MCPPoint} leaves in `route.markers[MCP_POINT_MARKER]`. */
@@ -32,7 +32,7 @@ export declare interface McpMark {
  * goes through the whole chain of the route with all its checks. A `\@Nextpoint` method becomes a
  * tool only where it is connected as an endpoint: `\@Get(path, Class.method)` on a class.
  *
- * @param options - the tool's `name` and the application's own settings, see {@link McpPointOptions}
+ * @param options - `toolName` and the application's own settings, see {@link McpPointOptions}
  * @throws {Error} when routes are built, if the method is not an HTTP endpoint
  *
  * @example
@@ -45,15 +45,15 @@ export declare interface McpMark {
  *   \@Get("/orders")
  *   \@Title("List orders")
  *   \@Description("Orders of the caller, newest first")
- *   \@MCPPoint({ name: "my_orders", readOnly: true })
+ *   \@MCPPoint({ toolName: "my_orders", readOnly: true })
  *   static async List() {
  *     return [];
  *   }
  * }
  * ```
  */
-export function MCPPoint({ name, ...settings }: McpPointOptions = {}): MethodDecorator {
-  const mark: McpMark = { name, settings };
+export function MCPPoint({ toolName, ...settings }: McpPointOptions = {}): MethodDecorator {
+  const mark: McpMark = { name: toolName, settings };
 
   // a local class with @Controller(), as in BodyOptions: only it triggers the deferred decorators
   @Controller()
