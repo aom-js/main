@@ -12,14 +12,24 @@ import {
   AomCursor,
   TagsRules,
   OpenApiPossibleSchema,
+  OpenApiSchemaObject,
   OpenApiSecuritySchema,
   HTTPMethods,
 } from "../common";
+import { PATH_PARAM } from "../common/path";
 
 type HttpMethodOperations = Record<HTTPMethods, OperationObject>;
 
 /** Re-exported `openapi3-ts/oas32` types: `InfoObject` is what `OpenApi`'s constructor accepts, `OpenAPIObject` is what `toJSON()` produces. */
 export type { InfoObject, OpenAPIObject };
+
+/** What {@link OpenApi.operationOf} knows about a route. */
+export declare interface RouteOperation {
+  /** The route's operation as it stands in the document; shared with it, so not to be changed. */
+  operation: OperationObject;
+  /** Documented name of a path parameter → its name in the route's template (`:name`). */
+  pathNames: Record<string, string>;
+}
 
 /**
  * Accumulates an OpenAPI 3.2 document while `Router` builds routes, then renders the
@@ -66,6 +76,8 @@ export class OpenApi {
 
   // WebSocket points by path: OpenAPI has no method for them, so they live in the `x-websockets` extension
   private sockets: Record<string, OperationObject> = {};
+
+  private operations = new Map<AomRoute, RouteOperation>();
 
   private schemer = new Schemer(OpenApi.refPointerPrefix);
 
@@ -139,6 +151,9 @@ export class OpenApi {
       security: [],
     };
 
+    const pathNames: Record<string, string> = {};
+    this.operations.set(route, { operation: currentMethod, pathNames });
+
     let tags: string[] = []; // tags to merge
 
     let nextTagRule = TagsRules.REPLACE; // tag-assembly rule, defaults to replace
@@ -192,6 +207,8 @@ export class OpenApi {
           // replace the key with the argument placeholder; the key may sit inside a segment
           // ("id-:countryId"), but must not be the start of a longer name (":id" in ":id2")
           path = OpenApi.replacePathKey(path, key, value.name);
+          const [, param] = key.match(PATH_PARAM) ?? [];
+          if (param) pathNames[value.name] = param;
           const schema = this.schemaExtract(value.schema, cursor, `parameter ${value.name}`);
           // console.log("parse parameters", path, value, schema);
           // maybe this parameter should be checked for having already been processed in this request, to avoid re-adding it
@@ -344,6 +361,16 @@ export class OpenApi {
     return this.collector.extract(schema);
   }
 
+  /** The operation built from `route`; `undefined` when the route was registered in another document. */
+  operationOf(route: AomRoute): RouteOperation | undefined {
+    return this.operations.get(route);
+  }
+
+  /** Component schemas collected so far by name — what `$ref`s of the operations point to. */
+  get schemas(): Record<string, OpenApiSchemaObject> {
+    return Object.fromEntries(this.collector.components);
+  }
+
   /**
    * Renders the final OpenAPI document: `openapi` is `OpenApi.version`, `info` is the
    * constructor's argument, `tags`/`paths`/`components` (`securitySchemes`, `schemas`) are
@@ -354,7 +381,7 @@ export class OpenApi {
    */
   toJSON(): OpenAPIObject {
     const securitySchemes = Object.fromEntries(this.securityMap);
-    const schemas = Object.fromEntries(this.collector.components);
+    const { schemas } = this;
     return JSON.parse(
       JSON.stringify({
         openapi: OpenApi.version,
