@@ -1,5 +1,3 @@
-import type { ClassConstructor } from "@aom-js/core";
-
 import type { Router } from "../classes";
 import { AomApi } from "../common/api";
 import { RxContext, type CreatedRecord } from "../common/context";
@@ -7,7 +5,7 @@ import { AomCursor } from "../common/cursor";
 import { compilePath, PATH_PARAM } from "../common/path";
 import { plain, type AomRoute } from "../common/route";
 import type { HandlerFunction } from "../common/types";
-import type { HttpContextValues } from "../types";
+import type { HttpContextValues, RoutePreset } from "../types";
 import { endpointOf, matchOf, probeMeta, type RouteOutcome } from "./decorators";
 import { TesterReport } from "./report";
 
@@ -20,8 +18,8 @@ export type RunOptions = {
    * from every place the route runs it. The whole chain by default.
    */
   cursors?: HandlerFunction[];
-  /** Instances put into the state before the run: a preset instance cancels its creation. */
-  preset?: Array<[ClassConstructor<object>, object]>;
+  /** Instances put into the state before the run, as in `AomRoute.apply`. */
+  preset?: RoutePreset;
 };
 
 type ProbeMethod = {
@@ -258,9 +256,7 @@ async function probeRoute(
     const steps = options.steps();
 
     // the runner owns the context: preset and report are in the state before the first step
-    const context = new RxContext(values, route);
-    for (const [cls, value] of options.preset ?? []) context.state.set(cls, value);
-    context.state.set(TesterReport, report);
+    const context = new RxContext(values, route, [...(options.preset ?? []), [TesterReport, report]]);
     // the map of created objects: only this runner sets it — preset ones are already in state
     context.created = [];
 

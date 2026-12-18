@@ -65,12 +65,13 @@ export const BODY_UNREAD: unique symbol = Symbol("body-unread");
  *   TCP chunk boundary.
  *
  * @param req - raw incoming request; only its `headers` are read for the content-type/length
- * checks, and `data`/`end`/`error` listeners are attached to the stream unless the content-type
+ * checks, and `data`/`end`/`error`/`close` listeners are attached to the stream unless the content-type
  * check short-circuits first
  * @param options - `{ limit }` in bytes; `0` disables the limit; defaults to {@link DEFAULT_BODY_LIMIT}
  * @returns the parsed body, or `{}` when the content type isn't `application/json`
  * @throws {PayloadTooLargeResponse} when the body exceeds `limit` (HTTP 413)
  * @throws {WrongDataResponse} when the body is not valid JSON (HTTP 400)
+ * @throws the stream's own error, or a plain `Error` when the stream closes before its end
  *
  * @example
  * ```ts
@@ -124,6 +125,12 @@ export async function parseJsonBody(
       return;
     }
 
+    // such a stream gives no more events: without this the promise would never settle
+    const onClose = () => {
+      cleanup();
+      reject(new Error("The body stream was closed before it was read"));
+    };
+
     // accumulate raw Buffer chunks and join them once: concatenating decoded strings per chunk
     // corrupts multi-byte UTF-8 characters that are split exactly on a TCP chunk boundary
     const chunks: Buffer[] = [];
@@ -133,9 +140,12 @@ export async function parseJsonBody(
       req.off("data", onData);
       req.off("end", onEnd);
       req.off("error", onError);
+      req.off("close", onClose);
     };
 
-    const onData = (chunk: Buffer) => {
+    const onData = (data: Buffer | string) => {
+      // a stream made inside the process may give strings
+      const chunk = typeof data === "string" ? Buffer.from(data) : data;
       received += chunk.length;
       if (limit && received > limit) {
         cleanup();
@@ -165,8 +175,10 @@ export async function parseJsonBody(
       reject(err);
     };
 
+    if (req.destroyed) return onClose();
     req.on("data", onData);
     req.on("end", onEnd);
     req.on("error", onError);
+    req.on("close", onClose);
   });
 }

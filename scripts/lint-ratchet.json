@@ -17,7 +17,7 @@
   "packages/api/src/functions/json-schema.ts": 1,
   "packages/api/src/responses/data-responses.ts": 2,
   "packages/api/src/server/body.ts": 2,
-  "packages/api/src/server/http.ts": 6,
+  "packages/api/src/server/http.ts": 3,
   "packages/api/test/server.test.ts": 17,
   "packages/api/test/units.test.ts": 8,
   "packages/codegen/src/defines/emit-isolator.ts": 6,
