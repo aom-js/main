@@ -110,15 +110,15 @@ describe("visualizer: сборка графа", () => {
     expect(graph.stats.shared).toBeGreaterThan(0);
   });
 
-  it("origins звена — имена контроллеров, даже если шаг стоит на методе, а в имени класса есть `_`", () => {
+  it("origins звена — имена контроллеров, даже если шаг стоит на методе", () => {
     @Controller()
-    class Some_Items {
+    class SomeItems {
       @Get("/")
       @Before(Shared.Guard)
       static async list() {}
     }
-    const guard = buildVisualGraph(Some_Items).middlewares.find((one) => one.id === "Shared_Guard")!;
-    expect(guard.origins).toEqual(["Some_Items"]);
+    const guard = buildVisualGraph(SomeItems).middlewares.find((one) => one.id === "Shared_Guard")!;
+    expect(guard.origins).toEqual(["SomeItems"]);
   });
 
   it("цепочка маршрута идёт по порядку и заканчивается endpoint-ом", () => {

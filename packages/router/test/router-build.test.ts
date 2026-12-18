@@ -84,6 +84,30 @@ describe("router: построение маршрутов", () => {
     }).toThrow("MIDDLEWARE_DEFINE_ERROR");
   });
 
+  it("`_` в имени метода или класса — ошибка определения: он разделяет их в имени операции", () => {
+    expect(() => {
+      class Orders {
+        @Get()
+        static async by_id() {}
+      }
+      void Orders;
+    }).toThrow("NAME_DEFINE_ERROR: Orders_by_id");
+    expect(() => {
+      @Controller()
+      class Some_Orders {}
+      void Some_Orders;
+    }).toThrow("NAME_DEFINE_ERROR: Some_Orders");
+    // такие имена дают сборщики: swc безымянным классам — `_class`, esbuild — `_Имя`
+    expect(() => {
+      @Controller()
+      class _Orders {
+        @Get()
+        static async list() {}
+      }
+      void _Orders;
+    }).not.toThrow();
+  });
+
   it("Endpoint поверх Middleware — ошибка определения", () => {
     expect(() => {
       class Bad {
