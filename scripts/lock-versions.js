@@ -1,4 +1,4 @@
-// `bun publish` подставляет вместо `workspace:*` версию соседа из bun.lock, а не из его package.json:
+// `bun pm pack` подставляет вместо `workspace:*` версию соседа из bun.lock, а не из его package.json:
 // если после подъёма версии не выполнить `bun install`, пакеты уйдут в npm с зависимостями на прошлую версию.
 
 /** Пакеты-workspaces, у которых версия в bun.lock не равна `version`: `[{ name, locked }]`. */
