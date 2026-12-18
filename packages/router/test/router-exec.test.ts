@@ -550,6 +550,6 @@ describe("router: исполнение запроса", () => {
       (e: Error) => e,
     );
     expect(error.message).toContain("CURSOR_NOT_EXECUTABLE_ERROR");
-    expect(error.message).toContain("App.index");
+    expect(error.message).toContain("App_index");
   });
 });

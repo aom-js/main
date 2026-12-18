@@ -112,12 +112,12 @@ const steps = () => route.toJSON().steps;
 describe("router: via курсоров", () => {
   it("каждый курсор несёт свой via — покрыты все 6 значений, классовый @After раньше эндпоинта", () => {
     expect(steps().map(({ step, via }) => [step, via])).toEqual([
-      ["Guard.Check", "class-before"],
-      ["Audit.Record", "class-after"],
-      ["Filters.Where", "before"],
-      ["Leaf.Items", "endpoint"],
-      ["Audit.Tail", "after"],
-      ["Pager.Page", "next"],
+      ["Guard_Check", "class-before"],
+      ["Audit_Record", "class-after"],
+      ["Filters_Where", "before"],
+      ["Leaf_Items", "endpoint"],
+      ["Audit_Tail", "after"],
+      ["Pager_Page", "next"],
     ]);
     expect(route.cursors.map((cursor) => cursor.via)).toEqual(steps().map(({ via }) => via));
   });
@@ -126,7 +126,7 @@ describe("router: via курсоров", () => {
     const next = route.cursors.find((cursor) => cursor.via === "next")!;
     expect(next.viaGroup).toBe(AomApi.toString(Leaf.Items));
     expect(steps().filter((step) => step.viaGroup)).toEqual([
-      expect.objectContaining({ step: "Pager.Page", viaGroup: "Leaf.Items" }),
+      expect.objectContaining({ step: "Pager_Page", viaGroup: "Leaf_Items" }),
     ]);
   });
 });
@@ -214,13 +214,13 @@ describe("router: toJSON", () => {
     expect(steps().map(({ i, origin }) => [i, origin])).toEqual([
       [0, "Root"],
       [1, "Leaf"],
-      [2, "Leaf.Items"],
-      [3, "Leaf.Items"],
-      [4, "Leaf.Items"],
-      [5, "Leaf.Items"],
+      [2, "Leaf_Items"],
+      [3, "Leaf_Items"],
+      [4, "Leaf_Items"],
+      [5, "Leaf_Items"],
     ]);
     expect(steps().filter((step) => step.kind)).toEqual([
-      expect.objectContaining({ step: "Filters.Where", kind: "filter" }),
+      expect.objectContaining({ step: "Filters_Where", kind: "filter" }),
     ]);
   });
 
@@ -269,12 +269,12 @@ describe("router: toJSON", () => {
 
   it("creates/hooks: первый шаг, которому нужен класс, создаёт его и запускает его @OnInstance", () => {
     expect(steps().map(({ step, creates, hooks }) => [step, creates, hooks])).toEqual([
-      ["Guard.Check", ["Guard"], []],
-      ["Audit.Record", ["Audit"], []],
-      ["Filters.Where", ["Filters", "Shells"], ["Shells.Init"]],
-      ["Leaf.Items", ["Leaf"], []],
-      ["Audit.Tail", [], []],
-      ["Pager.Page", ["Pager"], []],
+      ["Guard_Check", ["Guard"], []],
+      ["Audit_Record", ["Audit"], []],
+      ["Filters_Where", ["Filters", "Shells"], ["Shells_Init"]],
+      ["Leaf_Items", ["Leaf"], []],
+      ["Audit_Tail", [], []],
+      ["Pager_Page", ["Pager"], []],
     ]);
   });
 
@@ -299,6 +299,6 @@ describe("router: toJSON", () => {
     }
 
     const [index] = new Router(Owner, makeDocs()).routeOf(Owner.Index).toJSON().steps;
-    expect([index.creates, index.hooks]).toEqual([["Owner", "Store", "Db"], ["Db.Open"]]);
+    expect([index.creates, index.hooks]).toEqual([["Owner", "Store", "Db"], ["Db_Open"]]);
   });
 });

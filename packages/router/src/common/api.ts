@@ -278,16 +278,23 @@ export class AomApi extends AomCore {
 
   description?: string;
 
-  /** `"ClassName"` for a class-level instance, `"ClassName.method"` for a method-level one. */
+  /** The name of `handler`, see the instance `toString`; `undefined` when it isn't decorated. */
   static toString(handler: InstanceTarget): string | undefined {
     return this.checkExists(handler)?.toString();
   }
 
-  /** `"ClassName"` for a class-level instance, `"ClassName.method"` for a method-level one. */
+  /**
+   * `"ClassName"` for a class-level instance, `"ClassName_method"` for a method-level one — the only
+   * place the name is built: `operationId`, access point idents and step names all come from here.
+   *
+   * To split a method-level name, cut at the **last** `_`: a class name may contain `_`, so the name
+   * of a controller method must not. The build doesn't check it; `identCollisions` from
+   * `@aom-js/router/testing` finds access points that ended up with one name.
+   */
   toString() {
     const { name } = this._.target;
     const property = this._.property;
-    return [name, property].filter(Boolean).map(String).join(".");
+    return [name, property].filter(Boolean).map(String).join("_");
   }
 
   /**

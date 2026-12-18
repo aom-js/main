@@ -127,7 +127,7 @@ export class OpenApi {
     // console.log("================");
     // operation id
 
-    const operationId = `${endpoint.$._.target.name}_${endpoint.$._.property?.toString()}`;
+    const operationId = endpoint.$.toString();
     // create a stub for the current method
     const currentMethod: OperationObject = {
       // carry over the description and title from the direct method

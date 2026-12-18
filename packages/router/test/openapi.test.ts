@@ -511,7 +511,7 @@ describe("router: путь и теги операции в OpenAPI", () => {
       static async list() {}
     }
     expect(() => docsOf(NoEntity)).toThrow(
-      "OPENAPI_SCHEMA_UNDEFINED_ERROR: response of NoEntity.Data",
+      "OPENAPI_SCHEMA_UNDEFINED_ERROR: response of NoEntity_Data",
     );
 
     @Controller()
@@ -520,7 +520,7 @@ describe("router: путь и теги операции в OpenAPI", () => {
       @RequestBody({ schema: undefined as never })
       static async create() {}
     }
-    expect(() => docsOf(NoBody)).toThrow("OPENAPI_SCHEMA_UNDEFINED_ERROR: body of NoBody.create");
+    expect(() => docsOf(NoBody)).toThrow("OPENAPI_SCHEMA_UNDEFINED_ERROR: body of NoBody_create");
 
     @Controller()
     class NoParam {
@@ -529,7 +529,7 @@ describe("router: путь и теги операции в OpenAPI", () => {
       static async one() {}
     }
     expect(() => docsOf(NoParam)).toThrow(
-      "OPENAPI_SCHEMA_UNDEFINED_ERROR: parameter id of NoParam.one",
+      "OPENAPI_SCHEMA_UNDEFINED_ERROR: parameter id of NoParam_one",
     );
   });
 });

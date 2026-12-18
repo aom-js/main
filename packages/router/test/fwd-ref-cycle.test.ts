@@ -20,18 +20,18 @@ describe("router: FwdRef в Before/After/Next/UseMarker", () => {
     const router = new Router(CycleGuard, makeDocs());
     const route = router.routeOf(CycleApp.hello);
     expect(route.cursors.map((cursor) => cursor.$.toString())).toEqual([
-      "CycleGuard.check",
-      "CycleGuard.after",
-      "CycleApp.hello",
-      "CycleGuard.next",
+      "CycleGuard_check",
+      "CycleGuard_after",
+      "CycleApp_hello",
+      "CycleGuard_next",
     ]);
     expect(route.markers).toEqual({ cycle: true });
     // проекция цепочки видит те же раскрытые шаги
     expect(route.toJSON().steps.map(({ step, via }) => [step, via])).toEqual([
-      ["CycleGuard.check", "class-before"],
-      ["CycleGuard.after", "class-after"],
-      ["CycleApp.hello", "endpoint"],
-      ["CycleGuard.next", "next"],
+      ["CycleGuard_check", "class-before"],
+      ["CycleGuard_after", "class-after"],
+      ["CycleApp_hello", "endpoint"],
+      ["CycleGuard_next", "next"],
     ]);
 
     expect(await route.apply(makeContext())).toBe("done");
@@ -56,9 +56,9 @@ describe("router: FwdRef в Before/After/Next/UseMarker", () => {
     }
 
     expect(AomApi.instance(LaterApp).element.pre_middlewares.map(String)).toEqual([
-      "LaterGuard.check",
+      "LaterGuard_check",
     ]);
-    expect(String(AomApi.instance(LaterApp, "later").element.nextpoint)).toBe("LaterGuard.next");
+    expect(String(AomApi.instance(LaterApp, "later").element.nextpoint)).toBe("LaterGuard_next");
   });
 
   it("порядок Before сохраняется при смеси прямых ссылок и FwdRef", () => {
@@ -82,9 +82,9 @@ describe("router: FwdRef в Before/After/Next/UseMarker", () => {
     }
 
     expect(AomApi.instance(Mixed).element.pre_middlewares.map(String)).toEqual([
-      "Steps.c",
-      "Steps.a",
-      "Steps.b",
+      "Steps_c",
+      "Steps_a",
+      "Steps_b",
     ]);
   });
 

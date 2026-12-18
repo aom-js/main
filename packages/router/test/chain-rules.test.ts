@@ -87,7 +87,7 @@ describe("sharedEndpoints", () => {
     class Twice {}
 
     expect(sharedEndpoints(new Router(Twice, makeDocs()))).toEqual([
-      "endpoint Shared.X serves 2 routes: get /a/x, get /b/x",
+      "endpoint Shared_X serves 2 routes: get /a/x, get /b/x",
     ]);
   });
 

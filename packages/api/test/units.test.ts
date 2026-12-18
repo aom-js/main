@@ -284,7 +284,7 @@ describe("BaseAccessController: экстра-слой на настоящем р
   );
   const grant = (extra?: string[]) => ({
     fullAccess: false,
-    modulesAccess: [{ moduleIdent: "m", elements: [{ ident: "Root.X", ...(extra ? { extra } : {}) }] }],
+    modulesAccess: [{ moduleIdent: "m", elements: [{ ident: "Root_X", ...(extra ? { extra } : {}) }] }],
   });
   const layerOf = async (requestTypes: string[], requestRoles: object[]) => {
     types = requestTypes;
@@ -294,12 +294,12 @@ describe("BaseAccessController: экстра-слой на настоящем р
 
   it("маркер точки хранит слой с типами слоя", () => {
     expect(route.markers["test-access"].accessPoints).toEqual([
-      expect.objectContaining({ ident: "Root.X", extra: [expect.objectContaining({ ident: "Layers.Layer", accessTypes: ["a"] })] }),
+      expect.objectContaining({ ident: "Root_X", extra: [expect.objectContaining({ ident: "Layers_Layer", accessTypes: ["a"] })] }),
     ]);
   });
 
   it("грант точки со слоем - слой пройден", async () => {
-    expect(await layerOf(["a"], [grant(["Layers.Layer"])])).toBe(true);
+    expect(await layerOf(["a"], [grant(["Layers_Layer"])])).toBe(true);
   });
 
   it("грант точки без extra - слой не пройден, без исключения", async () => {
@@ -307,8 +307,8 @@ describe("BaseAccessController: экстра-слой на настоящем р
   });
 
   it("слой есть только у одной роли, у другой иной слой - пройден при любом порядке", async () => {
-    const granted = grant(["Layers.Layer"]);
-    const other = grant(["Layers.Other"]);
+    const granted = grant(["Layers_Layer"]);
+    const other = grant(["Layers_Other"]);
     expect(await layerOf(["a"], [granted, other])).toBe(true);
     expect(await layerOf(["a"], [other, granted])).toBe(true);
   });
@@ -318,7 +318,7 @@ describe("BaseAccessController: экстра-слой на настоящем р
   });
 
   it("проверяемые типы вне типов слоя - гейт пройден, слой нет", async () => {
-    expect(await layerOf(["b"], [grant(["Layers.Layer"])])).toBe(false);
+    expect(await layerOf(["b"], [grant(["Layers_Layer"])])).toBe(false);
   });
 });
 
@@ -435,14 +435,19 @@ describe("BaseRootController.Index: копия маршрутов на запр�
     @Bridge("/", Live)
     class App {}
 
-    const router = new Router(App, new OpenApi({ title: "t", version: "1" }));
+    const docs = new OpenApi({ title: "t", version: "1" });
+    const router = new Router(App, docs);
     const { routes } = (await router.routeOf(Root.Index).apply(context())) as RoutesStructure<MarkedElement>;
 
     expect(routes.find((element) => element.path === "/live")).toEqual({
       method: "sockets",
       path: "/live",
-      operationId: "Live.Connect",
+      operationId: "Live_Connect",
       marks: ["gate"],
     });
+
+    // имя операции в карте и в OpenAPI — одно и то же, побуквенно
+    const described = [...JSON.stringify(docs).matchAll(/"operationId":"([^"]+)"/g)].map(([, name]) => name);
+    expect(routes.map(({ operationId }) => operationId).sort()).toEqual(described.sort());
   });
 });
