@@ -559,6 +559,11 @@ describe("api: вызов инструмента", () => {
             maybe: { anyOf: [line, { type: "null" }] },
             mixed: { ...line, allOf: [{ type: "object" }] },
             open: { ...line, additionalProperties: true },
+            either: {
+              ...line,
+              type: ["object", "array"],
+              items: { type: "object", properties: {} },
+            },
           },
         },
       })
@@ -570,7 +575,7 @@ describe("api: вызов инструмента", () => {
     }
     const map = new McpTools([build(Loose)]);
     const more = { title: "a", more: 1 };
-    const good = { maybe: null, mixed: more, open: more, other: 1 };
+    const good = { maybe: null, mixed: more, open: more, either: { title: "a" }, other: 1 };
     for (const tags of [["x"], ["x"]]) {
       // the default of one call must not carry over to the next
       const { structuredContent } = await map.call("Loose_Make", good, {});
@@ -578,6 +583,8 @@ describe("api: вызов инструмента", () => {
     }
     const { content } = await map.call("Loose_Make", { maybe: more }, {});
     expect(JSON.parse(content[0].text).data).toMatchObject([{ property: "maybe.more" }]);
+    const listed = await map.call("Loose_Make", { maybe: [more] }, {});
+    expect(JSON.parse(listed.content[0].text).data).toMatchObject([{ property: "maybe.0.more" }]);
   });
 
   it("тело проверяет сам маршрут", async () => {

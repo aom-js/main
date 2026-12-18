@@ -303,10 +303,10 @@ function extraIn(
       extraIn(item, schema.items ?? schema, schemas, `${at}.${index}`),
     );
   }
+  const { properties, additionalProperties, items } = schema;
+  if (!isObject(value) || additionalProperties) return [];
   // the route checks a single object given for a list by the rules of its items
-  if (schema.items && isObject(value)) return extraIn(value, schema.items, schemas, at);
-  const { properties, additionalProperties } = schema;
-  if (!isObject(value) || !properties || additionalProperties) return [];
+  if (!properties) return items ? extraIn(value, items, schemas, at) : [];
   if (PARTS.some((keyword) => schema[keyword])) return [];
   return Object.entries(value).flatMap(([key, inner]) => {
     const name = `${at}.${key}`;
