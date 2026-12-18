@@ -426,23 +426,23 @@ describe("runProbes", () => {
   it("the map of created objects names the step that asked, or the hook for what the hook pulled in", async () => {
     const created = createdOf(await runProbes(Garage, router, authorized));
 
-    expect(created).toContain("Car by Items.Garage");
-    expect(created).toContain("Wheels by Car.Mount via Car");
+    expect(created).toContain("Car by Items_Garage");
+    expect(created).toContain("Wheels by Car_Mount via Car");
     // steps' own classes too; the probe class instance is not part of the route run
     expect([...created].sort()).toEqual([
-      "Car by Items.Garage",
-      "Engine by Items.Garage via Car",
-      "Guard by Guard.Check",
-      "Items by Items.Garage",
-      "Spy by Spy.Look",
-      "Wheels by Car.Mount via Car",
+      "Car by Items_Garage",
+      "Engine by Items_Garage via Car",
+      "Guard by Guard_Check",
+      "Items by Items_Garage",
+      "Spy by Spy_Look",
+      "Wheels by Car_Mount via Car",
     ]);
   });
 
   it("an object built for another's constructor carries via", async () => {
     const created = createdOf(await runProbes(Garage, router, authorized));
 
-    expect(created).toContain("Engine by Items.Garage via Car");
+    expect(created).toContain("Engine by Items_Garage via Car");
   });
 
   it("a preset instance is not in the map of created objects", async () => {
@@ -466,7 +466,7 @@ describe("runProbes", () => {
 
   it("the failure message lists the map of created objects of the input", async () => {
     await expect(runProbes(GarageRed, router, authorized)).rejects.toThrow(
-      /created \(input \{\}\): [^\n]*Engine by Items\.Garage via Car/,
+      /created \(input \{\}\): [^\n]*Engine by Items_Garage via Car/,
     );
   });
 
@@ -700,7 +700,7 @@ describe("runAcross", () => {
   it("a skip for a route the class does not match is stale and refused", async () => {
     await expect(
       runAcross(Sweep, router, { values: itemValues, skip: new Map([...gone, [Lonely.Index, "not under /items"]]) }),
-    ).rejects.toThrow("skip names Lonely.Index, which the class does not match");
+    ).rejects.toThrow("skip names Lonely_Index, which the class does not match");
   });
 
   it("nothing to run is an error, not a green report: no matched route, or a route with no value sets", async () => {

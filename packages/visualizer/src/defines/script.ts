@@ -572,7 +572,7 @@ export const script = String.raw`
           var target = routeIndex.get(routeId);
           if (target) hits.add("controller:" + target.controller);
         });
-        node.origins.forEach(function (origin) { hits.add("controller:" + origin.split(".")[0]); });
+        node.origins.forEach(function (origin) { hits.add("controller:" + origin); });
       }
     } else if (type === "schema") {
       var closure = schemaClosure(id, new Set());

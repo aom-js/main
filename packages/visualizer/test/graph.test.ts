@@ -104,15 +104,26 @@ describe("visualizer: сборка графа", () => {
   });
 
   it("считает переиспользование звеньев: общая middleware видна во всех маршрутах", () => {
-    const guard = graph.middlewares.find((one) => one.id === "Shared.Guard")!;
+    const guard = graph.middlewares.find((one) => one.id === "Shared_Guard")!;
     expect(guard.usedBy.sort()).toEqual(["get /items", "post /items", "sockets /feed/live"]);
     expect(guard.title).toBe("Общая проверка");
     expect(graph.stats.shared).toBeGreaterThan(0);
   });
 
+  it("origins звена — имена контроллеров, даже если шаг стоит на методе", () => {
+    @Controller()
+    class SomeItems {
+      @Get("/")
+      @Before(Shared.Guard)
+      static async list() {}
+    }
+    const guard = buildVisualGraph(SomeItems).middlewares.find((one) => one.id === "Shared_Guard")!;
+    expect(guard.origins).toEqual(["SomeItems"]);
+  });
+
   it("цепочка маршрута идёт по порядку и заканчивается endpoint-ом", () => {
     const route = graph.routes.find((one) => one.id === "get /items")!;
-    expect(route.chain.map((step) => step.id)).toEqual(["Shared.Guard", "Items.list"]);
+    expect(route.chain.map((step) => step.id)).toEqual(["Shared_Guard", "Items_list"]);
     expect(route.chain.at(-1)!.kind).toBe("endpoint");
     expect(route.chain.map((step) => step.index)).toEqual([0, 1]);
   });
@@ -156,7 +167,7 @@ describe("visualizer: сборка графа", () => {
 
   it("перечисляет декорированные члены контроллера, включая неподключённые", () => {
     const shared = buildVisualGraph(Shared).controllers.find((one) => one.id === "Shared")!;
-    expect(shared.members.map((one) => one.id).sort()).toEqual(["Shared.Guard", "Shared.Mark"]);
+    expect(shared.members.map((one) => one.id).sort()).toEqual(["Shared_Guard", "Shared_Mark"]);
   });
 
   it("строится от любого уровня дерева, а не только от корня", () => {

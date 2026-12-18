@@ -404,7 +404,7 @@ export function buildVisualGraph(
       node.routes.push(id);
     }
 
-    chain.forEach((item) => {
+    chain.forEach((item, position) => {
       if (item.kind === "endpoint" || item.kind === "websocket") return;
       let node = middlewares.get(item.id);
       if (!node) {
@@ -423,7 +423,8 @@ export function buildVisualGraph(
         middlewares.set(item.id, node);
       }
       if (!node.usedBy.includes(id)) node.usedBy.push(id);
-      if (!node.origins.includes(item.origin)) node.origins.push(item.origin);
+      const origin = route.cursors[position].origin._.target.name;
+      if (!node.origins.includes(origin)) node.origins.push(origin);
     });
   };
 

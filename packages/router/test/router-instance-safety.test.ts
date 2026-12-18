@@ -135,7 +135,7 @@ describe("router: непроверенный инстанс не виден чу
       }
 
       @Get("/audit")
-      static async audit_() {
+      static async auditRoute() {
         return "ok";
       }
     }
@@ -149,7 +149,7 @@ describe("router: непроверенный инстанс не виден чу
     }
 
     const router = new Router(Auth, makeDocs());
-    const error = await router.routeOf(Auth.audit_).apply(makeContext()).catch((e: Error) => e);
+    const error = await router.routeOf(Auth.auditRoute).apply(makeContext()).catch((e: Error) => e);
     expect((error as Error).message).toContain("CIRCULAR_INSTANCE_ERROR");
     expect((error as Error).message).toContain("Auth");
     expect(captured).toEqual([]);
@@ -168,7 +168,7 @@ describe("router: непроверенный инстанс не виден чу
       }
 
       @Get("/link")
-      static async link_() {
+      static async linkRoute() {
         return "ok";
       }
     }
@@ -185,7 +185,7 @@ describe("router: непроверенный инстанс не виден чу
     }
 
     const router = new Router(Auth, makeDocs());
-    const error = await router.routeOf(Auth.link_).apply(makeContext()).catch((e: Error) => e);
+    const error = await router.routeOf(Auth.linkRoute).apply(makeContext()).catch((e: Error) => e);
     expect((error as Error).message).toContain("CIRCULAR_INSTANCE_ERROR");
     expect((error as Error).message).toContain("Profile");
     expect(captured).toEqual([]);

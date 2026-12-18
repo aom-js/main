@@ -13,6 +13,7 @@ import type {
 
 import type { FwdContainer, RouteRefContainer, ThisRefContainer } from "./references";
 import type { AomCursorKind, AomParameterKind, AomValuesSource } from "./kinds";
+import * as constants from "../constants";
 import { circularInstanceError, type RxContext } from "./context";
 import { AomCursor } from "./cursor";
 import type { AomRoute } from "./route";
@@ -278,16 +279,32 @@ export class AomApi extends AomCore {
 
   description?: string;
 
-  /** `"ClassName"` for a class-level instance, `"ClassName.method"` for a method-level one. */
+  /** @throws {Error} `NAME_DEFINE_ERROR` when the class or method name contains `_`, the separator of `toString` */
+  constructor(...args: ConstructorParameters<typeof AomCore>) {
+    super(...args);
+    const { target, property } = this._;
+    // a leading `_` in a class name is the compiler's: swc names anonymous classes `_class`
+    if (/._/.test(target.name) || String(property).includes("_")) {
+      throw new Error(`${constants.NAME_DEFINE_ERROR}: ${this.toString()}`);
+    }
+  }
+
+  /** The name of `handler`, see the instance `toString`; `undefined` when it isn't decorated. */
   static toString(handler: InstanceTarget): string | undefined {
     return this.checkExists(handler)?.toString();
   }
 
-  /** `"ClassName"` for a class-level instance, `"ClassName.method"` for a method-level one. */
+  /**
+   * `"ClassName"` for a class-level instance, `"ClassName_method"` for a method-level one — the only
+   * place the name is built: `operationId`, access point idents and step names all come from here.
+   *
+   * The constructor keeps `_` out of both parts, except as the first character of a class name, so
+   * the name splits at its last `_`; a class-level name has none past the first character.
+   */
   toString() {
     const { name } = this._.target;
     const property = this._.property;
-    return [name, property].filter(Boolean).map(String).join(".");
+    return [name, property].filter(Boolean).map(String).join("_");
   }
 
   /**

@@ -39,12 +39,12 @@ export interface VisualRequestBody {
 
 /** One link in a route's execution chain — a single router cursor. */
 export interface VisualChainItem {
-  /** `Class.method`, matches `AomApi.toString()`. */
+  /** `AomApi.toString()`: `Class_method`. */
   id: string;
   cls: string;
   method?: string;
   kind: VisualNodeKind;
-  /** Class the cursor was attached to the route from (`AomCursor.origin`). */
+  /** `AomApi.toString()` of the point the cursor was attached from (`AomCursor.origin`). */
   origin: string;
   prefix: string;
   index: number;
@@ -123,7 +123,7 @@ export interface VisualMiddleware {
   description?: string;
   /** Ids of routes whose chain includes this link. */
   usedBy: string[];
-  /** Controllers where this link is attached. */
+  /** Class names of the controllers where this link is attached. */
   origins: string[];
   /** Schemas declared by decorators on this link itself. */
   schemas: string[];

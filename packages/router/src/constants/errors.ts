@@ -14,6 +14,12 @@ export const CONSTRUCTOR_PROPERTY_TYPE_ERROR = "CONSTRUCTOR_PROPERTY_TYPE_ERROR"
 /** Class-level `\@Get(path, handler)` (and other HTTP-method shorthands) where `handler` isn't `\@Nextpoint()`. */
 export const COMMON_ENDPOINT_ERROR = "COMMON_ENDPOINT_ERROR";
 
+/**
+ * A class or method name with `_` (the first character of a class name is exempt): it separates the
+ * two in `AomApi.toString()`. The message is the code followed by that name.
+ */
+export const NAME_DEFINE_ERROR = "NAME_DEFINE_ERROR";
+
 /** An endpoint decorator (`\@Get`/`\@Endpoint`/...) on a method already marked `\@Middleware()` or `\@WebSocketPoint()`. */
 export const ENDPOINT_DEFINE_ERROR = "ENDPOINT_DEFINE_ERROR";
 /** `\@Nextpoint()` on a method already marked `\@Middleware()`, or `\@WebSocketPoint()` on a method already marked `\@Middleware()`/`\@Nextpoint()`. */
@@ -42,7 +48,7 @@ export const RESPONSE_EVENTS_DEFINE_ERROR = "RESPONSE_EVENTS_DEFINE_ERROR";
  * A schema of `\@Responses`/`\@RequestBody`/`\@PathParameters`/`\@Parameters` (or an event of
  * `\@Responses({ events })`) is, or its `ThisRef`/`RouteRef` resolves to, `undefined`/`null`;
  * thrown while `Router` builds the OpenAPI operation. The message is the code followed by
- * the schema kind and the step, e.g. `response of Users.Data`.
+ * the schema kind and the step, e.g. `response of Users_Data`.
  */
 export const OPENAPI_SCHEMA_UNDEFINED_ERROR = "OPENAPI_SCHEMA_UNDEFINED_ERROR";
 

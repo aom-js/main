@@ -244,11 +244,7 @@ export class RxContext {
               // (a class-level access gate once never ran this way and looked "green")
               const executable = $.element.descriptor?.value;
               if (typeof executable !== "function") {
-                throw new Error(
-                  `${constants.CURSOR_NOT_EXECUTABLE_ERROR}: ${$._.target.name}.${String(
-                    $._.property,
-                  )}`,
-                );
+                throw new Error(`${constants.CURSOR_NOT_EXECUTABLE_ERROR}: ${$.toString()}`);
               }
 
               const result = await Reflect.apply(executable, target, args);
