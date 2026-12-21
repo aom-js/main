@@ -25,8 +25,8 @@ export declare interface McpPointOptions extends McpSettings {
 export declare interface McpMark {
   /** Name given by hand; without it the tool is named after the method. */
   name?: string;
-  /** `null` is a group too: tools without one. */
-  group: string | null;
+  /** `null` is a group too: tools without one; a mark without the field counts the same. */
+  group?: string | null;
   settings: McpSettings;
 }
 

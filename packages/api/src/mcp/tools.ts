@@ -134,7 +134,8 @@ export class McpTools<C extends McpCaller = McpCaller> {
       source.router.routes
         .filter((route) => {
           const mark = route.markers[MCP_POINT_MARKER] as McpMark | undefined;
-          return mark && mark.group === (source.toolGroup ?? null);
+          // a mark written by hand may have no `group`: it is a tool without one, as before groups
+          return mark && (mark.group ?? null) === (source.toolGroup ?? null);
         })
         .forEach((route) => this.addRoute(route, source, schemas));
     });

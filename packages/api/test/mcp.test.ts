@@ -36,6 +36,7 @@ import {
   BodyBuilder,
   I18nizer,
   MCPPoint,
+  MCP_POINT_MARKER,
   MCP_HANDSHAKE_VERSION,
   MCP_VERSION,
   McpTools,
@@ -526,6 +527,17 @@ describe("api: карта инструментов MCP", () => {
     expect(new McpTools([{ ...build(Grouped), toolGroup: "admin" }]).list[0].settings).toEqual({
       readOnly: true,
     });
+  });
+
+  it("пометка без поля group, записанная вручную, — тоже без группы", () => {
+    @Controller()
+    class Manual {
+      @Get("/manual")
+      static async Read() {}
+    }
+    const source = build(Manual);
+    source.router.routes[0].markers[MCP_POINT_MARKER] = { settings: {} };
+    expect(new McpTools([source]).list.map(({ name }) => name)).toEqual(["Manual_Read"]);
   });
 });
 
