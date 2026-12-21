@@ -36,6 +36,7 @@ import {
   BodyBuilder,
   I18nizer,
   MCPPoint,
+  MCP_POINT_MARKER,
   MCP_HANDSHAKE_VERSION,
   MCP_VERSION,
   McpTools,
@@ -499,6 +500,44 @@ describe("api: карта инструментов MCP", () => {
       static async Other() {}
     }
     expect(new McpTools([build(Lists)]).list.map(({ name }) => name)).toEqual(["Data_Page"]);
+  });
+
+  it("группа: источник берёт только маршруты своей группы, без группы — только без неё", () => {
+    @Controller()
+    class Grouped {
+      @Get("/plain")
+      @MCPPoint({ readOnly: true })
+      static async Plain() {}
+
+      @Get("/admin")
+      @MCPPoint({ toolGroup: "admin", readOnly: true })
+      static async Admin() {}
+
+      @Get("/bot")
+      @MCPPoint({ toolGroup: "bot" })
+      static async Bot() {}
+    }
+    const names = (toolGroup?: string) =>
+      new McpTools([{ ...build(Grouped), toolGroup }]).list.map(({ name }) => name);
+    expect(names()).toEqual(["Grouped_Plain"]);
+    expect(names("admin")).toEqual(["Grouped_Admin"]);
+    expect(names("bot")).toEqual(["Grouped_Bot"]);
+    expect(names("other")).toEqual([]);
+    // the group is for the package, as toolName: settings stay the application's own
+    expect(new McpTools([{ ...build(Grouped), toolGroup: "admin" }]).list[0].settings).toEqual({
+      readOnly: true,
+    });
+  });
+
+  it("пометка без поля group, записанная вручную, — тоже без группы", () => {
+    @Controller()
+    class Manual {
+      @Get("/manual")
+      static async Read() {}
+    }
+    const source = build(Manual);
+    source.router.routes[0].markers[MCP_POINT_MARKER] = { settings: {} };
+    expect(new McpTools([source]).list.map(({ name }) => name)).toEqual(["Manual_Read"]);
   });
 });
 

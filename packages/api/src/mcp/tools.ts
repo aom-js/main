@@ -69,6 +69,8 @@ export declare interface McpSource {
   docs: OpenApi;
   /** Put before default names (`orders__` → `orders__Orders_List`): classes of two modules may share a name. */
   prefix?: string;
+  /** Which `\@MCPPoint({ toolGroup })` routes to take; without it — only those without a group. */
+  toolGroup?: string;
 }
 
 /** Outcome of a tool call — `result` of `tools/call`. */
@@ -130,7 +132,11 @@ export class McpTools<C extends McpCaller = McpCaller> {
     sources.forEach((source) => {
       const schemas = plain(source.docs.schemas) as Schemas;
       source.router.routes
-        .filter((route) => route.markers[MCP_POINT_MARKER])
+        .filter((route) => {
+          const mark = route.markers[MCP_POINT_MARKER] as McpMark | undefined;
+          // a mark written by hand may have no `group`: it is a tool without one, as before groups
+          return mark && (mark.group ?? null) === (source.toolGroup ?? null);
+        })
         .forEach((route) => this.addRoute(route, source, schemas));
     });
     own.forEach((tool) => this.addOwn(tool));
