@@ -17,12 +17,16 @@ export declare type McpSettings = Record<string, unknown>;
 export declare interface McpPointOptions extends McpSettings {
   /** Tool name, `[a-zA-Z0-9_-]{1,64}`; by default `Class_Method` with the prefix of the module (see `McpSource.prefix`). */
   toolName?: string;
+  /** Group of the tool: `McpTools` takes it only into a source with the same `McpSource.toolGroup`; without it — only into a source without one. */
+  toolGroup?: string;
 }
 
 /** What {@link MCPPoint} leaves in `route.markers[MCP_POINT_MARKER]`. */
 export declare interface McpMark {
   /** Name given by hand; without it the tool is named after the method. */
   name?: string;
+  /** `null` is a group too: tools without one. */
+  group: string | null;
   settings: McpSettings;
 }
 
@@ -32,7 +36,7 @@ export declare interface McpMark {
  * goes through the whole chain of the route with all its checks. A `\@Nextpoint` method becomes a
  * tool only where it is connected as an endpoint: `\@Get(path, Class.method)` on a class.
  *
- * @param options - `toolName` and the application's own settings, see {@link McpPointOptions}
+ * @param options - `toolName`, `toolGroup` and the application's own settings, see {@link McpPointOptions}
  * @throws {Error} when routes are built, if the method is not an HTTP endpoint
  *
  * @example
@@ -52,8 +56,12 @@ export declare interface McpMark {
  * }
  * ```
  */
-export function MCPPoint({ toolName, ...settings }: McpPointOptions = {}): MethodDecorator {
-  const mark: McpMark = { name: toolName, settings };
+export function MCPPoint({
+  toolName,
+  toolGroup,
+  ...settings
+}: McpPointOptions = {}): MethodDecorator {
+  const mark: McpMark = { name: toolName, group: toolGroup ?? null, settings };
 
   // a local class with @Controller(), as in BodyOptions: only it triggers the deferred decorators
   @Controller()
